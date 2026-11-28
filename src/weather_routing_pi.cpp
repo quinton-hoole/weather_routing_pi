@@ -48,8 +48,8 @@ wxString g_ReceivedMessage;
 #define GRIB_MIN_MINOR 1
 
 // Define minimum and maximum versions of the climatology plugin supported
-#define CLIMATOLOGY_MAX_MAJOR 1
-#define CLIMATOLOGY_MAX_MINOR 6
+#define CLIMATOLOGY_MAX_MAJOR 2
+#define CLIMATOLOGY_MAX_MINOR 0
 #define CLIMATOLOGY_MIN_MAJOR 0
 #define CLIMATOLOGY_MIN_MINOR 10
 
