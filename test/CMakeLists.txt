@@ -20,6 +20,9 @@ FetchContent_Declare(
   )
 # For Windows: Prevent overriding the parent project's compiler/linker settings
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+# The plugin sets BUILD_SHARED_LIBS globally (cmake/PluginCompiler.cmake); build
+# gtest/gmock as static libraries so the test executable needs no extra DLLs.
+set(BUILD_SHARED_LIBS OFF)
 FetchContent_MakeAvailable(googletest)
 
 # Find required packages

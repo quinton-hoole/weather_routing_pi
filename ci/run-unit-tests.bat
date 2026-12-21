@@ -33,6 +33,8 @@ if errorlevel 1 exit /b 1
 
 :: Show the DLLs the executable depends on, to diagnose load failures.
 dumpbin /dependents "%BUILD_TEST_DIR%\test\%TEST_CONFIG%\weather_routing_pi_tests.exe"
+:: Anything imported from opencpn.exe is an API function the mocks lack.
+dumpbin /imports:opencpn.exe "%BUILD_TEST_DIR%\test\%TEST_CONFIG%\weather_routing_pi_tests.exe"
 
 ctest --test-dir "%BUILD_TEST_DIR%" -C %TEST_CONFIG% --output-on-failure ^
     --output-junit "%BUILD_TEST_DIR%\ctest-results.xml"
