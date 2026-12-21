@@ -73,6 +73,10 @@ fi
 # is not created as required.
 make VERBOSE=1 tarball || make VERBOSE=1 tarball
 
+# Build and run the unit tests (native architecture only) in a separate
+# build directory.
+OPENSSL_ROOT_DIR=/usr/local ../ci/run-unit-tests.sh
+
 # Install cloudsmith needed by upload script
 python3 -m pip install -q --user cloudsmith-cli
 

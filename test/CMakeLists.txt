@@ -23,7 +23,8 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 # Find required packages
-find_package(ZLIB REQUIRED)
+# zlib: a system package on Linux/macOS; on Windows it comes with wxWidgets.
+find_package(ZLIB)
 find_package(wxWidgets COMPONENTS 
 core 
 base 
@@ -128,7 +129,7 @@ target_link_libraries(${PROJECT_NAME}
         # ocpn::json-schema-validator
         # ocpn::wxsvg
         ocpn::bzip2
-        ZLIB::ZLIB
+        $<$<TARGET_EXISTS:ZLIB::ZLIB>:ZLIB::ZLIB>
 )
 
 # Workaround as per https://discourse.cmake.org/t/how-to-get-an-lc-rpath-and-rpath-prefix-on-a-dylib-on-macos/5540/5

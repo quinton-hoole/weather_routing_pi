@@ -1,5 +1,8 @@
 ---
-version: 2.2
+version: 2.1
+
+orbs:
+  win: circleci/windows@5.1.0
 
 debian-steps: &debian-steps
   steps:
@@ -187,7 +190,8 @@ jobs:
 
   build-macos:
       macos:
-        xcode: "14.3.1"
+        xcode: "16.4.0"
+      resource_class: m4pro.medium
       environment:
         - OCPN_TARGET: macos
         - CMAKE_BUILD_PARALLEL_LEVEL: 2
@@ -214,7 +218,8 @@ jobs:
 
   build-macos-universal:
     macos:
-      xcode: "15.4.0"
+      xcode: "16.4.0"
+    resource_class: m4pro.medium
     environment:
       - OCPN_TARGET: macos
       - CMAKE_BUILD_PARALLEL_LEVEL: 2
@@ -241,7 +246,8 @@ jobs:
 
   build-macos-intel-legacy:
       macos:
-        xcode: "14.3.1"
+        xcode: "16.4.0"
+      resource_class: m4pro.medium
       environment:
         - OCPN_TARGET: macos
         - CMAKE_BUILD_PARALLEL_LEVEL: 2
@@ -265,6 +271,22 @@ jobs:
             sh -c "otool -L build-osx/app/*/OpenCPN.app/Contents/PlugIns/*.dylib"
         - run: cd build-osx; /bin/bash < upload.sh
         - run: ci/git-push.sh  build-osx
+
+  build-msvc-wx32-2022:
+    executor:
+      name: win/server-2022
+      shell: bash.exe
+    environment:
+      - OCPN_TARGET: MSVC
+      - MSVC_VERSION: 2022
+      - WX_VER: 32
+    steps:
+      - checkout
+      - run:
+          name: Build, unit tests and package
+          shell: cmd.exe
+          command: ci\circleci-build-msvc.bat
+          no_output_timeout: 45m
 
   build-android-arm64:
     docker:
@@ -316,7 +338,10 @@ workflows:
           <<: *std-filters
 
       - build-macos-intel-legacy:
-          <<: *std-filters      
+          <<: *std-filters
+
+      - build-msvc-wx32-2022:
+          <<: *std-filters
       
       # Disable Android builds until they are fixed.
       # See https://github.com/quinton-hoole/weather_routing_pi/pull/15
