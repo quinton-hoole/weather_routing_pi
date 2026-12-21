@@ -124,7 +124,7 @@ target_link_libraries(${PROJECT_NAME}
         ocpn::libtess2
         ocpn::pugixml
         ocpn::tinyxml
-        ocpn::dc-utils
+        ocpn::plugin-dc  # dc-utils plus OpenGL and GLU, as the plugin links
         ocpn::jsonlib
         # ocpn::api_wx32
         # ocpn::iso8211
