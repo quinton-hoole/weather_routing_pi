@@ -39,3 +39,23 @@ TEST_F(PositionTest, fromJsonBasic) {
     EXPECT_EQ(m_position.data_mask, position.data_mask);
     EXPECT_EQ(m_position.grib_is_data_deficient, position.grib_is_data_deficient);
 }
+
+TEST(PositionErrorTextTest, EachErrorHasItsOwnText) {
+    // Each PropagationError value maps to its own text (no gaps or shifts).
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_NO_ERROR), "No error");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_EXCEEDED_APPARENT_WIND),
+              "Exceeded maximum apparent wind");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_LAND_INTERSECTION),
+              "Land intersection detected");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_LAND_SAFETY_MARGIN),
+              "Land safety margin exceeded");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_BOUNDARY_INTERSECTION),
+              "Boundary intersection detected");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_CYCLONE_TRACK_CROSSING),
+              "Cyclone track crossing detected");
+    // The last value was previously read past the end of the table.
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_ANGLE_ERROR),
+              "No valid angles found");
+    EXPECT_EQ(Position::GetErrorText(static_cast<PropagationError>(99)),
+              "Unknown error");
+}

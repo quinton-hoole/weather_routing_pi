@@ -429,9 +429,14 @@ wxString Position::GetErrorText(PropagationError error) {
                                    _("Boat speed computation failed"),
                                    _("Exceeded maximum apparent wind"),
                                    _("Land intersection detected"),
+                                   _("Land safety margin exceeded"),
                                    _("Boundary intersection detected"),
                                    _("Cyclone track crossing detected"),
                                    _("No valid angles found")};
+  // One text per PropagationError value, in enum order.
+  static_assert(sizeof(error_texts) / sizeof(error_texts[0]) ==
+                    PROPAGATION_ANGLE_ERROR + 1,
+                "error_texts must match the PropagationError enum");
 
   if (error >= 0 && error <= PROPAGATION_ANGLE_ERROR)
     return error_texts[error];
