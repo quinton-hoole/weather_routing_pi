@@ -18,6 +18,7 @@
  **************************************************************************/
 
 #include "ocpn_plugin.h"
+#include "mock_gshhs.h"
 
 // API 19 implementations
 
@@ -174,7 +175,11 @@ DECL_EXP void GetCanvasPixLL(PlugIn_ViewPort *vp, wxPoint *pp, double lat,
 DECL_EXP void GetDoubleCanvasPixLL(PlugIn_ViewPort *vp, wxPoint2DDouble *pp,
                                    double lat, double lon) {}
 DECL_EXP void JumpToPosition(double lat, double lon, double scale) {};
-DECL_EXP bool PlugIn_GSHHS_CrossesLand(double lat1, double lon1, double lat2, double lon2) { return true;}
+// Test hook: when unset, the mock reports that every segment crosses land.
+std::function<bool(double, double, double, double)> g_mock_gshhs_crosses_land;
+DECL_EXP bool PlugIn_GSHHS_CrossesLand(double lat1, double lon1, double lat2, double lon2) {
+  return g_mock_gshhs_crosses_land ? g_mock_gshhs_crosses_land(lat1, lon1, lat2, lon2) : true;
+}
 DECL_EXP void RequestRefresh(wxWindow *) {}
 DECL_EXP void SetCanvasMenuItemViz(int item, bool viz, const char *name) {}
 DECL_EXP wxString GetNewGUID() { return ""; }
@@ -195,4 +200,5 @@ DECL_EXP wxString GetSelectedWaypointGUID_Plugin() { return wxString(""); }
 DECL_EXP double toUsrDistance_Plugin(double nm_distance, int unit) { return 0.0; }
 DECL_EXP double toUsrSpeed_Plugin(double kts_speed, int unit) { return 0.0; }
 DECL_EXP double toUsrTemp_Plugin(double cel_temp, int unit) { return 0.0; }
+DECL_EXP double OCPN_GetDisplayContentScaleFactor() { return 1.0; }
 

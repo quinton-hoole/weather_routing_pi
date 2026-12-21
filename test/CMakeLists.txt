@@ -23,6 +23,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 # Find required packages
+find_package(ZLIB REQUIRED)
 find_package(wxWidgets COMPONENTS 
 core 
 base 
@@ -35,6 +36,8 @@ REQUIRED)
 
 set(SRC
     # Test source files, in alphabetical order
+    ConstraintChecker_land_tests.cpp
+    ConstraintChecker_tests.cpp
     IsoRoute_tests.cpp
     Polar_tests.cpp
     PolygonRegion_tests.cpp
@@ -93,6 +96,8 @@ endif()
 # Uncomment include directories as needed - @todo tests should inherit this from main plugin
 target_include_directories(${PROJECT_NAME} 
     PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_BINARY_DIR}/include
         ${CMAKE_SOURCE_DIR}/src
         ${CMAKE_SOURCE_DIR}/opencpn-libs/${PKG_API_LIB}/include
         ${CMAKE_SOURCE_DIR}/opencpn-libs/libtess2/include
@@ -123,7 +128,7 @@ target_link_libraries(${PROJECT_NAME}
         # ocpn::json-schema-validator
         # ocpn::wxsvg
         ocpn::bzip2
-        ${ZLIB_LIBRARIES}
+        ZLIB::ZLIB
 )
 
 # Workaround as per https://discourse.cmake.org/t/how-to-get-an-lc-rpath-and-rpath-prefix-on-a-dylib-on-macos/5540/5
