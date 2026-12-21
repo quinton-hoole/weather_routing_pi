@@ -282,7 +282,7 @@ bool ConstraintChecker::CheckMaxCourseAngleConstraint(
     // latitudes
     double d1 = dlat - configuration.StartLat,
            d2 = dlon - configuration.StartLon;
-    d2 *= cos(deg2rad(dlat)) / 2;  // correct for latitude
+    d2 *= cos(deg2rad(dlat));  // correct for latitude (meridian convergence)
     bearing = rad2deg(atan2(d2, d1));
 
     if (fabs(heading_resolve(configuration.StartEndBearing - bearing)) >
@@ -299,12 +299,17 @@ bool ConstraintChecker::CheckMaxDivertedCourse(
     double bearing, dist;
     double bearing1, dist1;
 
+    // Use the same latitude correction for both bearings, so that a point on
+    // the start-end line gives identical bearings (no diversion).
+    const double lon_scale = cos(deg2rad(dlat));  // meridian convergence
+
     double d1 = dlat - configuration.EndLat, d2 = dlon - configuration.EndLon;
-    d2 *= cos(deg2rad(dlat)) / 2;  // correct for latitude
+    d2 *= lon_scale;
     bearing = rad2deg(atan2(d2, d1));
     dist = sqrt(pow(d1, 2) + pow(d2, 2));
 
     d1 = configuration.StartLat - dlat, d2 = configuration.StartLon - dlon;
+    d2 *= lon_scale;
     bearing1 = rad2deg(atan2(d2, d1));
     dist1 = sqrt(pow(d1, 2) + pow(d2, 2));
 
