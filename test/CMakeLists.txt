@@ -132,6 +132,12 @@ target_link_libraries(${PROJECT_NAME}
         $<$<TARGET_EXISTS:ZLIB::ZLIB>:ZLIB::ZLIB>
 )
 
+# Windows: OpenGL headers (GL/glext.h etc.) come from opencpn-libs/WindowsHeaders,
+# as for the main plugin (see cmake/PluginLibs.cmake).
+if (TARGET windows::headers)
+  target_link_libraries(${PROJECT_NAME} PRIVATE windows::headers)
+endif ()
+
 # Workaround as per https://discourse.cmake.org/t/how-to-get-an-lc-rpath-and-rpath-prefix-on-a-dylib-on-macos/5540/5
 # TODO: Quinton: Make this robust on non-Mac platforms.
 set_target_properties(${PROJECT_NAME} PROPERTIES

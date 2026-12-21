@@ -8,7 +8,7 @@
  class IsoRouteTest: public ::testing::Test {
  protected:
   // Must be even number of positions, just because of how initialization proceeds below.
-  static const uint m_positionCount = 8;
+  static const unsigned int m_positionCount = 8;
   Position* m_position[m_positionCount]; 
   Position* m_position1[m_positionCount];
   IsoRoute *m_isoRoute, *m_isoRoute1;
@@ -55,7 +55,7 @@
    }
  };
 
- const uint IsoRouteTest::m_positionCount;
+ const unsigned int IsoRouteTest::m_positionCount;
 
  TEST_F(IsoRouteTest, Constructor) {
   EXPECT_FALSE(m_isoRoute->skippoints == nullptr);
