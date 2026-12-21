@@ -132,6 +132,11 @@ target_link_libraries(${PROJECT_NAME}
         $<$<TARGET_EXISTS:ZLIB::ZLIB>:ZLIB::ZLIB>
 )
 
+# MSVC only defines M_PI and friends in <cmath> with _USE_MATH_DEFINES.
+if (MSVC)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE _USE_MATH_DEFINES)
+endif ()
+
 # Windows: OpenGL headers (GL/glext.h etc.) come from opencpn-libs/WindowsHeaders,
 # as for the main plugin (see cmake/PluginLibs.cmake).
 if (TARGET windows::headers)
