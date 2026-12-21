@@ -5,14 +5,14 @@
 @echo off
 setlocal enabledelayedexpansion
 
-set "SCRIPTDIR=%~dp0"
+set "CI_DIR=%~dp0"
 set "GIT_HOME=C:\Program Files\Git"
 if "%CONFIGURATION%" == "" set "CONFIGURATION=RelWithDebInfo"
 
 git submodule update --init opencpn-libs
 if errorlevel 1 exit /b 1
 
-call %SCRIPTDIR%..\buildwin\win_deps.bat
+call %CI_DIR%..\buildwin\win_deps.bat
 echo USING wxWidgets_LIB_DIR: !wxWidgets_LIB_DIR!
 echo USING wxWidgets_ROOT_DIR: !wxWidgets_ROOT_DIR!
 
@@ -39,7 +39,7 @@ if errorlevel 1 exit /b 1
 cd ..
 
 :: Build and run the unit tests in a separate build directory.
-call %SCRIPTDIR%run-unit-tests.bat
+call %CI_DIR%run-unit-tests.bat
 if errorlevel 1 exit /b 1
 
 cd build
@@ -47,5 +47,5 @@ echo Uploading artifact
 call upload.bat
 
 echo Pushing updates to catalog
-python %SCRIPTDIR%..\ci\git-push
+python %CI_DIR%..\ci\git-push
 cd ..
