@@ -157,7 +157,9 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 
 # Add the test
 add_test(NAME weather_routing_pi_tests COMMAND weather_routing_pi_tests)
-gtest_discover_tests(${PROJECT_NAME})
+# PRE_TEST: list the tests when ctest runs, not as a post-build step, so the
+# runtime environment (e.g. PATH for DLLs on Windows) only matters to ctest.
+gtest_discover_tests(${PROJECT_NAME} DISCOVERY_MODE PRE_TEST)
 
 # Create UNIT_UNDER_TEST_OBJECT_DIR variable
 set(OBJECT_DIR ${CMAKE_BINARY_DIR}/test/CMakeFiles/${PROJECT_NAME}.dir)

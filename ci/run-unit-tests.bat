@@ -10,6 +10,11 @@ setlocal enabledelayedexpansion
 set "SCRIPTDIR=%~dp0"
 set "SRCDIR=%SCRIPTDIR%.."
 if "%BUILD_TEST_DIR%" == "" set "BUILD_TEST_DIR=%SRCDIR%\build-test"
+:: Only the release wxWidgets DLLs are installed by win_deps.bat, so build
+:: the tests in the same configuration as the package.
+if "%TEST_CONFIG%" == "" set "TEST_CONFIG=RelWithDebInfo"
+:: The test executable needs the wxWidgets and zlib DLLs at runtime.
+set "PATH=!wxWidgets_LIB_DIR!;%SRCDIR%\opencpn-libs\zlib\win;%PATH%"
 
 echo Running unit tests: source=%SRCDIR% build=%BUILD_TEST_DIR%
 
@@ -18,14 +23,17 @@ if exist "%BUILD_TEST_DIR%" rmdir /s /q "%BUILD_TEST_DIR%"
 cmake -S "%SRCDIR%" -B "%BUILD_TEST_DIR%" ^
     -A Win32 -G "Visual Studio 17 2022" ^
     -DOCPN_BUILD_TEST=ON ^
-    -DCMAKE_BUILD_TYPE=Debug ^
+    -DCMAKE_BUILD_TYPE=%TEST_CONFIG% ^
     -DwxWidgets_LIB_DIR=!wxWidgets_LIB_DIR! ^
     -DwxWidgets_ROOT_DIR=!wxWidgets_ROOT_DIR!
 if errorlevel 1 exit /b 1
 
-cmake --build "%BUILD_TEST_DIR%" --target weather_routing_pi_tests --config Debug
+cmake --build "%BUILD_TEST_DIR%" --target weather_routing_pi_tests --config %TEST_CONFIG%
 if errorlevel 1 exit /b 1
 
-ctest --test-dir "%BUILD_TEST_DIR%" -C Debug --output-on-failure ^
+:: Show the DLLs the executable depends on, to diagnose load failures.
+dumpbin /dependents "%BUILD_TEST_DIR%\test\%TEST_CONFIG%\weather_routing_pi_tests.exe"
+
+ctest --test-dir "%BUILD_TEST_DIR%" -C %TEST_CONFIG% --output-on-failure ^
     --output-junit "%BUILD_TEST_DIR%\ctest-results.xml"
 if errorlevel 1 exit /b 1
