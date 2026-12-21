@@ -8,6 +8,14 @@ export PATH="${PATH}:/Users/distiller/.local/bin"
 
 if [ -f ~/.config/local-build.rc ]; then source ~/.config/local-build.rc; fi
 
+# On CircleCI, publish only from master and from tag (release) builds; skip
+# branch and pull request builds. Other CI services and local builds are
+# unaffected.
+if [ -n "$CIRCLECI" ] && [ -z "$CIRCLE_TAG" ] && [ "$CIRCLE_BRANCH" != "master" ]; then
+    echo "Not uploading: CircleCI build of branch '$CIRCLE_BRANCH' (only master and tags publish)."
+    exit 0
+fi
+
 if [ -z "$CLOUDSMITH_API_KEY" ]; then
     echo 'Warning: $CLOUDSMITH_API_KEY is not available, giving up.'
     echo 'Metadata: @pkg_displayname@.xml'

@@ -3,6 +3,11 @@ rem  Upload the .tar.gz and .xml artifacts to cloudsmith
 rem
 
 echo OFF
+rem On CircleCI, publish only from master and from tag (release) builds.
+if defined CIRCLECI if not defined CIRCLE_TAG if not "%CIRCLE_BRANCH%" == "master" (
+    echo Not uploading: CircleCI build of branch %CIRCLE_BRANCH% ^(only master and tags publish^).
+    exit /b 0
+)
 if "%CLOUDSMITH_API_KEY%" == "" (
     echo Warning: CLOUDSMITH_API_KEY is not available, giving up.
     echo Metadata: @pkg_displayname@.xml

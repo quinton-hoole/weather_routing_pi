@@ -249,5 +249,18 @@ def main():
             + " repository")
 
 
+def publishing_allowed():
+    """On CircleCI, publish only from master and from tag (release) builds."""
+    if not os.environ.get('CIRCLECI'):
+        return True
+    return bool(os.environ.get('CIRCLE_TAG')) \
+        or os.environ.get('CIRCLE_BRANCH') == 'master'
+
+
 if __name__ == '__main__':
+    if not publishing_allowed():
+        print("Not pushing metadata: CircleCI build of branch '%s' "
+              "(only master and tags publish)."
+              % os.environ.get('CIRCLE_BRANCH', ''))
+        sys.exit(0)
     main()
