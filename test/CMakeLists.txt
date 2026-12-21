@@ -23,8 +23,6 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 # Find required packages
-# zlib: a system package on Linux/macOS; on Windows it comes with wxWidgets.
-find_package(ZLIB)
 find_package(wxWidgets COMPONENTS 
 core 
 base 
@@ -129,7 +127,7 @@ target_link_libraries(${PROJECT_NAME}
         # ocpn::json-schema-validator
         # ocpn::wxsvg
         ocpn::bzip2
-        $<$<TARGET_EXISTS:ZLIB::ZLIB>:ZLIB::ZLIB>
+        ocpn::zlib
 )
 
 # MSVC only defines M_PI and friends in <cmath> with _USE_MATH_DEFINES.
