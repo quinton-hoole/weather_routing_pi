@@ -32,8 +32,14 @@ pathman add "%CMAKE_HOME%\bin" > nul
 
 :: Install choco poedit and add it's persistent user path element
 ::
-set POEDIT_HOME=C:\Program Files (x86)\Poedit\Gettexttools
+:: Poedit 3.x installs 64-bit under "Program Files"; older versions used
+:: "Program Files (x86)". Accept either.
+set "POEDIT_HOME=C:\Program Files\Poedit\GettextTools"
+if not exist "%POEDIT_HOME%" set "POEDIT_HOME=C:\Program Files (x86)\Poedit\GettextTools"
 if not exist "%POEDIT_HOME%" choco install --no-progress -y poedit
+if exist "C:\Program Files\Poedit\GettextTools" set "POEDIT_HOME=C:\Program Files\Poedit\GettextTools"
+echo USING POEDIT_HOME: %POEDIT_HOME%
+dir "%POEDIT_HOME%\bin\msgfmt.exe"
 pathman add "%POEDIT_HOME%\bin" > nul
 
 :: Update required python stuff
