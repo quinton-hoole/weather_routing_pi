@@ -46,6 +46,7 @@ set(SRC
     Position_tests.cpp
     RoutePoint_tests
     Utilities_tests.cpp
+    wx_assert_handler.cpp  # Non-interactive wx asserts (no dialog on Windows)
 
     #Mock source files, in alphabetical order
     mock_plugin_api.cpp
