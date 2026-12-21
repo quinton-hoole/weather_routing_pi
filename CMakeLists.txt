@@ -19,6 +19,12 @@ message(STATUS "Cmake version: ${CMAKE_VERSION}.")
 # -------- Build setup  --------
 #
 include(PluginOptions)
+# Tests need the inner (compiling) build, so default to a tarball build when
+# OCPN_BUILD_TEST is ON. Without tests, an empty BUILD_TYPE keeps the normal
+# two-stage flow (configure, then 'tarball'/'flatpak'/'android' targets).
+if (OCPN_BUILD_TEST AND NOT BUILD_TYPE)
+  set(BUILD_TYPE "tarball")
+endif ()
 if (BUILD_TYPE)
   message(STATUS "Building: ${BUILD_TYPE}")
 else ()
@@ -129,3 +135,11 @@ configure_file(
   ${CMAKE_BINARY_DIR}/${pkg_displayname}.xml.in
   @ONLY
 )
+
+# Add the test directory if testing is enabled (OCPN_BUILD_TEST is declared in
+# Plugin.cmake; BUILD_TYPE defaults to tarball when it is ON, see above).
+if (OCPN_BUILD_TEST)
+  message(STATUS "Building with tests enabled")
+  enable_testing()
+  add_subdirectory(test)
+endif ()
