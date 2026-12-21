@@ -138,6 +138,20 @@ if (MSVC)
   target_compile_definitions(${PROJECT_NAME} PRIVATE _USE_MATH_DEFINES)
 endif ()
 
+# MSVC: ocpn_plugin.h marks the API classes DECL_EXP (__declspec(dllexport)),
+# which makes every translation unit emit their vtables and so import every
+# virtual method (incl. unused classes such as PlugInChartBase) from
+# opencpn.exe, which the test executable then needs at runtime. A test
+# executable exports nothing, so define DECL_EXP empty for it and for the
+# static dc_utils library (which includes ocpn_plugin.h via pidc.h). This only
+# affects test builds; the packaged plugin is built separately.
+if (MSVC)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE DECL_EXP=)
+  if (TARGET _DC_UTILS)
+    target_compile_definitions(_DC_UTILS PRIVATE DECL_EXP=)
+  endif ()
+endif ()
+
 # Windows: OpenGL headers (GL/glext.h etc.) come from opencpn-libs/WindowsHeaders,
 # as for the main plugin (see cmake/PluginLibs.cmake).
 if (TARGET windows::headers)
