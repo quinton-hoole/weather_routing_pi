@@ -20,10 +20,12 @@ FetchContent_Declare(
   )
 # For Windows: Prevent overriding the parent project's compiler/linker settings
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+# The plugin sets BUILD_SHARED_LIBS globally (cmake/PluginCompiler.cmake); build
+# gtest/gmock as static libraries so the test executable needs no extra DLLs.
+set(BUILD_SHARED_LIBS OFF)
 FetchContent_MakeAvailable(googletest)
 
 # Find required packages
-find_package(ZLIB REQUIRED)
 find_package(wxWidgets COMPONENTS 
 core 
 base 
@@ -44,6 +46,7 @@ set(SRC
     Position_tests.cpp
     RoutePoint_tests
     Utilities_tests.cpp
+    wx_assert_handler.cpp  # Non-interactive wx asserts (no dialog on Windows)
 
     #Mock source files, in alphabetical order
     mock_plugin_api.cpp
@@ -128,8 +131,33 @@ target_link_libraries(${PROJECT_NAME}
         # ocpn::json-schema-validator
         # ocpn::wxsvg
         ocpn::bzip2
-        ZLIB::ZLIB
+        ocpn::zlib
 )
+
+# MSVC only defines M_PI and friends in <cmath> with _USE_MATH_DEFINES.
+if (MSVC)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE _USE_MATH_DEFINES)
+endif ()
+
+# MSVC: ocpn_plugin.h marks the API classes DECL_EXP (__declspec(dllexport)),
+# which makes every translation unit emit their vtables and so import every
+# virtual method (incl. unused classes such as PlugInChartBase) from
+# opencpn.exe, which the test executable then needs at runtime. A test
+# executable exports nothing, so define DECL_EXP empty for it and for the
+# static dc_utils library (which includes ocpn_plugin.h via pidc.h). This only
+# affects test builds; the packaged plugin is built separately.
+if (MSVC)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE DECL_EXP=)
+  if (TARGET _DC_UTILS)
+    target_compile_definitions(_DC_UTILS PRIVATE DECL_EXP=)
+  endif ()
+endif ()
+
+# Windows: OpenGL headers (GL/glext.h etc.) come from opencpn-libs/WindowsHeaders,
+# as for the main plugin (see cmake/PluginLibs.cmake).
+if (TARGET windows::headers)
+  target_link_libraries(${PROJECT_NAME} PRIVATE windows::headers)
+endif ()
 
 # Workaround as per https://discourse.cmake.org/t/how-to-get-an-lc-rpath-and-rpath-prefix-on-a-dylib-on-macos/5540/5
 # TODO: Quinton: Make this robust on non-Mac platforms.
@@ -147,7 +175,9 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 
 # Add the test
 add_test(NAME weather_routing_pi_tests COMMAND weather_routing_pi_tests)
-gtest_discover_tests(${PROJECT_NAME})
+# PRE_TEST: list the tests when ctest runs, not as a post-build step, so the
+# runtime environment (e.g. PATH for DLLs on Windows) only matters to ctest.
+gtest_discover_tests(${PROJECT_NAME} DISCOVERY_MODE PRE_TEST)
 
 # Create UNIT_UNDER_TEST_OBJECT_DIR variable
 set(OBJECT_DIR ${CMAKE_BINARY_DIR}/test/CMakeFiles/${PROJECT_NAME}.dir)

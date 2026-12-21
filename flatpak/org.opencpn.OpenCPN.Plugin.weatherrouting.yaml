@@ -36,6 +36,10 @@ modules:
     - name: @app_id
       no-autogen: true
       buildsystem: cmake
+      # Serial make: the "all" target includes "tarball", whose tarball-build
+      # step runs a nested build of the plugin. With parallel make the outer
+      # and nested builds race on the same static libraries (cmake/Targets.cmake).
+      no-parallel-make: true
       config-opts:
           - -DCMAKE_INSTALL_PREFIX=/app/extensions/@app_id
           - -DCMAKE_BUILD_TYPE:STRING=Release

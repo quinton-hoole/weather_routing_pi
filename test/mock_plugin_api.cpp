@@ -138,22 +138,4 @@ wxString DECL_EXP GetPluginDataDir(const char *plugin_name) {
   return wxString("/mock/plugin/data");
 }
 
-// Define the wxAuiManager methods
-bool wxAuiManager::DetachPane(wxWindow *window) {
-  return true;  // Mock implementation always succeeds
-}
-
-bool wxAuiManager::AddPane(wxWindow *window, const wxAuiPaneInfo &pane_info) {
-  return true;  // Mock implementation always succeeds
-}
-
-void wxAuiManager::Update() {
-  // Mock implementation does nothing
-}
-
-wxAuiPaneInfo &wxAuiManager::GetPane(wxWindow *window) {
-  static wxAuiPaneInfo info;
-  return info;  // Return a static instance for mocking
-}
-
 bool wxAuiPaneInfo::IsValid() const { return true; }
