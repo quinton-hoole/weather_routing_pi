@@ -197,6 +197,13 @@ int weather_routing_pi::GetPlugInVersionPatch() { return PLUGIN_VERSION_PATCH; }
 
 int weather_routing_pi::GetPlugInVersionPost() { return PLUGIN_VERSION_TWEAK; }
 
+// Prerelease tag and build info (timestamp and commit), so that OpenCPN shows
+// the full version, e.g. 1.15.45.9-beta+2612221905.20f38b2, and each build
+// can be told apart in the plugin manager.
+const char* weather_routing_pi::GetPlugInVersionPre() { return PKG_PRERELEASE; }
+
+const char* weather_routing_pi::GetPlugInVersionBuild() { return PKG_BUILD_INFO; }
+
 // wxBitmap *weather_routing_pi::GetPlugInBitmap()
 //{
 //    return new wxBitmap(_img_WeatherRouting->ConvertToImage().Copy());

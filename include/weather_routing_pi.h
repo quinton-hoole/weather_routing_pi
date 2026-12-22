@@ -120,6 +120,8 @@ public:
   int GetPlugInVersionMinor();
   int GetPlugInVersionPatch();
   int GetPlugInVersionPost();
+  const char* GetPlugInVersionPre();
+  const char* GetPlugInVersionBuild();
 
   wxBitmap* GetPlugInBitmap();
   wxString GetCommonName();
