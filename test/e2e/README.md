@@ -20,10 +20,11 @@ build/test/weather_routing_e2e test/e2e/scenarios/synthetic-reach
 ```
 
 Options: `--out result.json` (default: stdout), `--max-steps N`,
-`--max-seconds S` (stop early; reported as `"limit_hit": true`), `--verbose`
-(show the routing code's debug log).
+`--max-seconds S` (stop early; reported as `"limit_hit": true`),
+`--climatology DIR` (climatology data, see below), `--verbose` (show the
+routing code's debug log).
 
-`ctest` runs the runner on the synthetic scenarios as smoke tests.
+`ctest` runs the runner on every scenario as smoke tests.
 
 ## Scenarios
 
@@ -46,8 +47,34 @@ element naming the weather source:
 - `SyntheticWind="<direction deg> <speed kn>"`: constant wind everywhere,
   supplied as climatology (use `UseGrib="0" ClimatologyType="5"`, i.e.
   AVERAGE).
+- `Climatology="1"`: climatology_pi's monthly wind atlas and surface current
+  data, used where there is no GRIB data (e.g. beyond the end of a forecast)
+  if the configuration's `ClimatologyType` allows it.
 
-Climatology data will follow.
+### Climatology data
+
+`climatology.cpp` reads climatology_pi's data files (`windMM`,
+`wind-extrasMM`, `currentMM`, gzipped or not) and answers the plugin's
+climatology queries with climatology_pi's own interpolation, ported from its
+source. Cyclone tracks are not read yet.
+
+The data (about 8 MB) is not in this repository. The `e2e.fetch-climatology`
+ctest test downloads it on first use into `build/e2e-climatology`, pinned to
+one climatology_pi commit and checked by SHA-256 (see
+`fetch_climatology.cmake`), so results don't change when climatology_pi
+updates its data. CMake options: `WR_E2E_CLIMATOLOGY_DIR` (where the data
+is) and `WR_E2E_FETCH_CLIMATOLOGY` (`OFF`: don't download). To run the
+runner by hand:
+
+```sh
+cmake -DDEST=build/e2e-climatology -P test/e2e/fetch_climatology.cmake
+build/test/weather_routing_e2e --climatology build/e2e-climatology \
+    test/e2e/scenarios/santa-cruz-kaneohe-2026-09-23
+```
+
+Without data, scenarios that need it are skipped (exit status 77; ctest
+reports them as skipped). Using a different copy of the data, e.g. the one
+installed with OpenCPN, works but may give different routes.
 
 ### Land
 
@@ -67,6 +94,10 @@ python3 -m venv /tmp/gribenv && /tmp/gribenv/bin/pip install eccodes numpy
     full-forecast.grb2 test/e2e/scenarios/NAME/forecast.grb2 \
     --lat -21.5 -16.5 --lon -176.5 -167.0 [--from '2026-09-14 00:00' --hours 72]
 ```
+
+For long passages, `--fields 10u,10v`, `--thin 2` (every other grid point)
+and `--every-hours 6` keep the file small; `santa-cruz-kaneohe-2026-09-23`
+uses all three.
 
 The scenario GRIB files are cropped from ECMWF open data forecasts
 (Copyright ECMWF, CC BY 4.0, https://www.ecmwf.int/en/forecasts/datasets/open-data).

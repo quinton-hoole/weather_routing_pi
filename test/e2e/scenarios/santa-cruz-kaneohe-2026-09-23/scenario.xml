@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<OpenCPNWeatherRoutingConfiguration version="1.15" creator="weather_routing_e2e">
+    <Scenario Name="santa-cruz-kaneohe-2026-09-23"
+              Description="A 2,100 nm ocean passage, Santa Cruz to Kaneohe Bay, Santa Cruz 50, from the 2026-09-23 12Z ECMWF forecast. The GRIB is cut to 5 days (thinned to 0.5 degrees, 6-hourly), and the rest of the passage is routed on the climatology wind atlas (ClimatologyType 4, most likely)."
+              Grib="forecast.grb2"
+              Climatology="1" />
+    <Position Name="Santa Cruz Offshore" Latitude="36.922265" Longitude="-122.021980" />
+    <Position Name="Kaneohe Bay Offshore" Latitude="21.522675" Longitude="-157.744956" />
+    <Configuration StartType="0" Start="Santa Cruz Offshore" UseCurrentTime="0" StartDate="2026-09-23" StartTime="12:00:00" End="Kaneohe Bay Offshore" dt="21600" Boat="boat.xml" Integrator="0" MaxDivertedCourse="90" MaxCourseAngle="180" MaxSearchAngle="120" MaxTrueWindKnots="50" MaxApparentWindKnots="50" MaxSwellMeters="20" MaxLatitude="90" MaxNoProgressHours="48" TackingTime="0" JibingTime="0" SailPlanChangeTime="0" WindVSCurrent="0" AvoidCycloneTracks="0" CycloneMonths="1" CycloneDays="0" UseGrib="1" ClimatologyType="4" AllowDataDeficient="0" WindStrength="1" UpwindEfficiency="1" DownwindEfficiency="1" NightCumulativeEfficiency="1" DetectLand="0" SafetyMarginLand="0" DetectBoundary="0" Currents="0" OptimizeTacking="0" InvertedRegions="0" Anchoring="0" FromDegree="30" ToDegree="160" ByDegrees="5" UseMotor="0" MotorSpeedThreshold="2" MotorSpeed="5" />
+</OpenCPNWeatherRoutingConfiguration>
