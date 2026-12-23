@@ -67,7 +67,6 @@ TEST(ConfigurationXmlTest, WriteThenReadRoundTrips) {
   RouteMapConfiguration in;
   in.Start = "Nuku'alofa, Tonga";
   in.End = "Vuda Marina, Fiji";
-  in.UseCurrentTime = false;  // Not initialised by the constructor.
   in.StartTime = wxDateTime(21, wxDateTime::Oct, 2026, 6, 0, 0);
   in.DeltaTime = 3600;
   in.MaxDivertedCourse = 100;
@@ -149,4 +148,63 @@ TEST(ConfigurationXmlTest, MissingBoatFileGivesEmptyName) {
   RouteMapConfiguration c;
   ReadRouteMapConfiguration(e.get(), c, kTestData);
   EXPECT_EQ(c.boatFileName, "");
+}
+
+// A default-constructed configuration should have the same settings as one
+// read from a <Configuration> element with no attributes, and none of its
+// settings should be left uninitialised.
+TEST(ConfigurationXmlTest, DefaultConstructedMatchesXmlDefaults) {
+  RouteMapConfiguration def;
+  RouteMapConfiguration xml;
+  auto e = Parse("<Configuration />");
+  ReadRouteMapConfiguration(e.get(), xml, "");
+
+  EXPECT_EQ(def.StartType, xml.StartType);
+  EXPECT_EQ(def.UseCurrentTime, xml.UseCurrentTime);
+  EXPECT_EQ(def.DeltaTime, xml.DeltaTime);
+  EXPECT_EQ(def.Integrator, xml.Integrator);
+  EXPECT_EQ(def.MaxDivertedCourse, xml.MaxDivertedCourse);
+  EXPECT_EQ(def.MaxCourseAngle, xml.MaxCourseAngle);
+  EXPECT_EQ(def.MaxSearchAngle, xml.MaxSearchAngle);
+  EXPECT_EQ(def.MaxTrueWindKnots, xml.MaxTrueWindKnots);
+  EXPECT_EQ(def.MaxApparentWindKnots, xml.MaxApparentWindKnots);
+  EXPECT_EQ(def.MaxSwellMeters, xml.MaxSwellMeters);
+  EXPECT_EQ(def.MaxLatitude, xml.MaxLatitude);
+  EXPECT_EQ(def.MaxNoProgressHours, xml.MaxNoProgressHours);
+  EXPECT_EQ(def.TackingTime, xml.TackingTime);
+  EXPECT_EQ(def.JibingTime, xml.JibingTime);
+  EXPECT_EQ(def.SailPlanChangeTime, xml.SailPlanChangeTime);
+  EXPECT_EQ(def.WindVSCurrent, xml.WindVSCurrent);
+  EXPECT_EQ(def.AvoidCycloneTracks, xml.AvoidCycloneTracks);
+  EXPECT_EQ(def.CycloneMonths, xml.CycloneMonths);
+  EXPECT_EQ(def.CycloneDays, xml.CycloneDays);
+  EXPECT_EQ(def.UseGrib, xml.UseGrib);
+  EXPECT_EQ(def.ClimatologyType, xml.ClimatologyType);
+  EXPECT_EQ(def.AllowDataDeficient, xml.AllowDataDeficient);
+  EXPECT_EQ(def.WindStrength, xml.WindStrength);
+  EXPECT_EQ(def.UpwindEfficiency, xml.UpwindEfficiency);
+  EXPECT_EQ(def.DownwindEfficiency, xml.DownwindEfficiency);
+  EXPECT_EQ(def.NightCumulativeEfficiency, xml.NightCumulativeEfficiency);
+  EXPECT_EQ(def.DetectLand, xml.DetectLand);
+  EXPECT_EQ(def.SafetyMarginLand, xml.SafetyMarginLand);
+  EXPECT_EQ(def.DetectBoundary, xml.DetectBoundary);
+  EXPECT_EQ(def.Currents, xml.Currents);
+  EXPECT_EQ(def.OptimizeTacking, xml.OptimizeTacking);
+  EXPECT_EQ(def.InvertedRegions, xml.InvertedRegions);
+  EXPECT_EQ(def.Anchoring, xml.Anchoring);
+  EXPECT_EQ(def.FromDegree, xml.FromDegree);
+  EXPECT_EQ(def.ToDegree, xml.ToDegree);
+  EXPECT_EQ(def.ByDegrees, xml.ByDegrees);
+  EXPECT_EQ(def.UseMotor, xml.UseMotor);
+  EXPECT_EQ(def.MotorSpeedThreshold, xml.MotorSpeedThreshold);
+  EXPECT_EQ(def.MotorSpeed, xml.MotorSpeed);
+
+  // Runtime fields are zeroed rather than indeterminate.
+  EXPECT_EQ(def.UsedDeltaTime, 0);
+  EXPECT_EQ(def.StartLat, 0);
+  EXPECT_EQ(def.StartLon, 0);
+  EXPECT_EQ(def.EndLat, 0);
+  EXPECT_EQ(def.EndLon, 0);
+  EXPECT_FALSE(def.land_crossing);
+  EXPECT_FALSE(def.boundary_crossing);
 }
