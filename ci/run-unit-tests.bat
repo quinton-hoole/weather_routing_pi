@@ -28,7 +28,7 @@ cmake -S "%SRCDIR%" -B "%BUILD_TEST_DIR%" ^
     -DwxWidgets_ROOT_DIR=!wxWidgets_ROOT_DIR!
 if errorlevel 1 exit /b 1
 
-cmake --build "%BUILD_TEST_DIR%" --target weather_routing_pi_tests --config %TEST_CONFIG%
+cmake --build "%BUILD_TEST_DIR%" --target weather_routing_pi_tests weather_routing_e2e --config %TEST_CONFIG%
 if errorlevel 1 exit /b 1
 
 :: Show the DLLs the executable depends on, to diagnose load failures.
