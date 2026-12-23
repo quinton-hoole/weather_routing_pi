@@ -224,9 +224,18 @@ add_custom_command(TARGET coverage
 # End-to-end routing runner: computes a scenario (test/e2e/scenarios/<name>)
 # with the plugin's routing code and prints outcome, route quality and cost
 # as JSON. See test/e2e/README.md.
-add_executable(weather_routing_e2e e2e/weather_routing_e2e.cpp)
+# grib_pi's GRIB reader, vendored from OpenCPN (see e2e/grib_pi/VENDORED.md).
+set(E2E_GRIB_SRC
+    e2e/grib_pi/grib_reader.cpp
+    e2e/grib_pi/grib_record.cpp
+    e2e/grib_pi/grib_v1_record.cpp
+    e2e/grib_pi/grib_v2_record.cpp
+    e2e/grib_timeline.cpp
+)
+add_executable(weather_routing_e2e e2e/weather_routing_e2e.cpp ${E2E_GRIB_SRC})
 target_link_libraries(weather_routing_e2e PRIVATE ${HEADLESS_LIB})
-target_include_directories(weather_routing_e2e PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+target_include_directories(weather_routing_e2e PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/e2e)
 set_target_properties(weather_routing_e2e PROPERTIES
     BUILD_RPATH "../lib"
     INSTALL_RPATH "../lib"
@@ -243,3 +252,11 @@ add_test(NAME e2e.synthetic-no-progress
     COMMAND weather_routing_e2e ${E2E_SCENARIOS}/synthetic-no-progress)
 set_tests_properties(e2e.synthetic-no-progress PROPERTIES
     PASS_REGULAR_EXPRESSION "\"no_progress\": true")
+add_test(NAME e2e.niue-vavau-2026-09-14
+    COMMAND weather_routing_e2e ${E2E_SCENARIOS}/niue-vavau-2026-09-14)
+set_tests_properties(e2e.niue-vavau-2026-09-14 PROPERTIES
+    PASS_REGULAR_EXPRESSION "\"reached\": true")
+add_test(NAME e2e.niue-vavau-grib-ends
+    COMMAND weather_routing_e2e ${E2E_SCENARIOS}/niue-vavau-grib-ends)
+set_tests_properties(e2e.niue-vavau-grib-ends PROPERTIES
+    PASS_REGULAR_EXPRESSION "Isochrone exceeds GRIB data range")
