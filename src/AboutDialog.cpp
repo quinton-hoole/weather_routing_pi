@@ -40,9 +40,22 @@ AboutDialog::AboutDialog(wxWindow* parent) : AboutDialogBase(parent) {
   //     m_stVersion->SetLabel(wxString::Format(_T("%d.%d"),PLUGIN_VERSION_MAJOR,
   //     PLUGIN_VERSION_MINOR));
 
-  m_stVersion->SetLabel(wxString::Format(
-      _T("%d.%d.%d.%d"), PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR,
-      PLUGIN_VERSION_PATCH, PLUGIN_VERSION_TWEAK));
+  // Show the same full version string as OpenCPN's plugin manager
+  // (major.minor.patch.post-prerelease+build), so that individual builds
+  // can be told apart.
+  wxString version =
+      wxString::Format("%d.%d.%d.%d", PLUGIN_VERSION_MAJOR,
+                       PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH,
+                       PLUGIN_VERSION_TWEAK);
+  const wxString prerelease(PKG_PRERELEASE);
+  const wxString build_info(PKG_BUILD_INFO);
+  if (!prerelease.IsEmpty()) version << "-" << prerelease;
+  if (!build_info.IsEmpty()) version << "+" << build_info;
+  m_stVersion->SetLabel(version);
+
+  // The base class sized the dialog before the label was set.
+  Layout();
+  GetSizer()->Fit(this);
 
 #ifdef __OCPN__ANDROID__
   wxSize sz = ::wxGetDisplaySize();
