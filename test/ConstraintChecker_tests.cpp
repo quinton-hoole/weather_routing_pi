@@ -152,29 +152,37 @@ TEST_F(ConstraintCheckerTest, MaxCourseAngle_ReverseCourseFails) {
       ConstraintChecker::CheckMaxCourseAngleConstraint(config, -1.0, 0.0));
 }
 
-TEST_F(ConstraintCheckerTest, MaxCourseAngle_LongitudeIsHalved) {
-  // NOTE: the "latitude correction" multiplies the longitude difference by
-  // cos(lat) / 2, not cos(lat). At the equator (1,1) therefore has a bearing
-  // of atan2(0.5, 1) = 26.57 degrees, not 45. This pins the current behaviour;
-  // the /2 looks unintended.
-  config.MaxCourseAngle = 30;
+TEST_F(ConstraintCheckerTest, MaxCourseAngle_LatitudeCorrection) {
+  // The longitude difference is scaled by cos(lat). Near the equator (1,1)
+  // has a bearing of atan2(cos(1 deg), 1) = 44.996 degrees from (0,0).
+  config.MaxCourseAngle = 45;
   EXPECT_TRUE(
       ConstraintChecker::CheckMaxCourseAngleConstraint(config, 1.0, 1.0));
-  config.MaxCourseAngle = 26;
+  config.MaxCourseAngle = 44.9;
   EXPECT_FALSE(
       ConstraintChecker::CheckMaxCourseAngleConstraint(config, 1.0, 1.0));
+
+  // At 60N a degree of longitude is about half a degree of latitude, so
+  // (61,2) from (60,0) is roughly north-east: atan2(2 cos(61), 1) = 44.12.
+  config.StartLat = 60;
+  config.MaxCourseAngle = 44.2;
+  EXPECT_TRUE(
+      ConstraintChecker::CheckMaxCourseAngleConstraint(config, 61.0, 2.0));
+  config.MaxCourseAngle = 44;
+  EXPECT_FALSE(
+      ConstraintChecker::CheckMaxCourseAngleConstraint(config, 61.0, 2.0));
 }
 
 TEST_F(ConstraintCheckerTest, MaxCourseAngle_WrapsAround180) {
-  // Start->end bearing 170, candidate bearing about -170.0001: the raw
+  // Start->end bearing 170, candidate bearing about -170.0002: the raw
   // difference is about 340 but heading_resolve() wraps it to about -20.
   config.StartEndBearing = 170;
   config.MaxCourseAngle = 25;
   EXPECT_TRUE(ConstraintChecker::CheckMaxCourseAngleConstraint(
-      config, -1.0, -0.35265));
+      config, -1.0, -0.17635));
   config.MaxCourseAngle = 15;
   EXPECT_FALSE(ConstraintChecker::CheckMaxCourseAngleConstraint(
-      config, -1.0, -0.35265));
+      config, -1.0, -0.17635));
 }
 
 TEST_F(ConstraintCheckerTest, MaxCourseAngle_SouthernHemisphere) {
@@ -206,14 +214,27 @@ TEST_F(ConstraintCheckerTest, MaxDivertedCourse_OnDirectLinePasses) {
 }
 
 TEST_F(ConstraintCheckerTest, MaxDivertedCourse_OffLine) {
-  // For (5,5): bearing end->pos = 153.52, bearing pos->start = -135,
-  // resolved difference = 71.48, and term = 1.0004. So the threshold is
-  // MaxDivertedCourse * 1.0004.
+  // For (5,5): bearing end->pos = 135.11, bearing pos->start = -135.11
+  // (both with the cos(5 deg) longitude scale), resolved difference = 89.78,
+  // i.e. the ~90 degree turn at the corner of this right-angled triangle.
+  // term = (2/16)^4 + 1 = 1.00024, so the check passes when
+  // MaxDivertedCourse * 1.00024 >= 89.78, i.e. MaxDivertedCourse >= 89.76.
   config.MaxDivertedCourse = 45;
   EXPECT_FALSE(ConstraintChecker::CheckMaxDivertedCourse(config, 5.0, 5.0));
-  config.MaxDivertedCourse = 71.4;
+  config.MaxDivertedCourse = 89.7;
   EXPECT_FALSE(ConstraintChecker::CheckMaxDivertedCourse(config, 5.0, 5.0));
-  config.MaxDivertedCourse = 71.5;
+  config.MaxDivertedCourse = 89.8;
+  EXPECT_TRUE(ConstraintChecker::CheckMaxDivertedCourse(config, 5.0, 5.0));
+}
+
+TEST_F(ConstraintCheckerTest, MaxDivertedCourse_OnDiagonalLinePasses) {
+  // A point on a diagonal start-end line is not a diversion: both bearings
+  // use the same latitude correction, so they are identical. (Before that
+  // fix only one bearing was corrected, giving an 18.5 degree "diversion"
+  // here.)
+  config.EndLat = 10;
+  config.EndLon = 10;
+  config.MaxDivertedCourse = 1;
   EXPECT_TRUE(ConstraintChecker::CheckMaxDivertedCourse(config, 5.0, 5.0));
 }
 
@@ -235,7 +256,9 @@ TEST_F(ConstraintCheckerTest, MaxDivertedCourse_MirrorSymmetric) {
   // A diversion to the west should be judged the same as one to the east.
   config.MaxDivertedCourse = 45;
   EXPECT_FALSE(ConstraintChecker::CheckMaxDivertedCourse(config, 5.0, -5.0));
-  config.MaxDivertedCourse = 71.5;
+  config.MaxDivertedCourse = 89.7;
+  EXPECT_FALSE(ConstraintChecker::CheckMaxDivertedCourse(config, 5.0, -5.0));
+  config.MaxDivertedCourse = 89.8;
   EXPECT_TRUE(ConstraintChecker::CheckMaxDivertedCourse(config, 5.0, -5.0));
 }
 
