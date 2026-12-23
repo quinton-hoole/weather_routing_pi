@@ -371,6 +371,7 @@ bool ConstraintChecker::CheckMaxApparentWindConstraint(
   if (stw + twsOverWater > configuration.MaxApparentWindKnots &&
       Polar::VelocityApparentWind(stw, twa, twsOverWater) >
           configuration.MaxApparentWindKnots) {
+    error_code = PROPAGATION_EXCEEDED_APPARENT_WIND;
     return false;
   }
   return true;

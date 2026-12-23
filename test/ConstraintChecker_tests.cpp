@@ -273,10 +273,8 @@ TEST_F(ConstraintCheckerTest, MaxApparentWind_UpwindExceedsFails) {
   config.MaxApparentWindKnots = 25;
   EXPECT_FALSE(ConstraintChecker::CheckMaxApparentWindConstraint(
       config, 6.0, 0.0, 20.0, error_code));
-  // NOTE: on failure this check does not set error_code (unlike the other
-  // wind checks), and PROPAGATION_EXCEEDED_APPARENT_WIND is never used.
-  // Pinned as current behaviour; looks like a latent bug.
-  EXPECT_EQ(error_code, kUntouched);
+  // Like the other wind checks, a failure reports its reason.
+  EXPECT_EQ(error_code, PROPAGATION_EXCEEDED_APPARENT_WIND);
 }
 
 TEST_F(ConstraintCheckerTest, MaxApparentWind_DownwindPasses) {
@@ -302,9 +300,11 @@ TEST_F(ConstraintCheckerTest, MaxApparentWind_ExactlyAtLimitPasses) {
   config.MaxApparentWindKnots = aws;
   EXPECT_TRUE(ConstraintChecker::CheckMaxApparentWindConstraint(
       config, 5.0, 90.0, 20.0, error_code));
+  EXPECT_EQ(error_code, kUntouched);
   config.MaxApparentWindKnots = aws - 0.01;
   EXPECT_FALSE(ConstraintChecker::CheckMaxApparentWindConstraint(
       config, 5.0, 90.0, 20.0, error_code));
+  EXPECT_EQ(error_code, PROPAGATION_EXCEEDED_APPARENT_WIND);
 }
 
 TEST_F(ConstraintCheckerTest, MaxApparentWind_NegativeTwaSymmetric) {
