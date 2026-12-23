@@ -150,3 +150,39 @@ TEST(ConfigurationXmlTest, MissingBoatFileGivesEmptyName) {
   ReadRouteMapConfiguration(e.get(), c, kTestData);
   EXPECT_EQ(c.boatFileName, "");
 }
+
+// TinyXML's SetAttribute() only has int overloads, so writing a double field
+// with it silently dropped the fractional part.
+TEST(ConfigurationXmlTest, FractionalValuesAreNotTruncatedOnWrite) {
+  RouteMapConfiguration in;
+  in.UseCurrentTime = false;
+  in.StartTime = wxDateTime(21, wxDateTime::Oct, 2026, 6, 0, 0);
+  in.DeltaTime = 1800.5;
+  in.MaxDivertedCourse = 90.5;
+  in.MaxCourseAngle = 170.5;
+  in.MaxSearchAngle = 120.5;
+  in.MaxTrueWindKnots = 35.5;
+  in.MaxApparentWindKnots = 25.5;
+  in.MaxLatitude = 55.5;
+  in.MaxNoProgressHours = 36.5;
+  in.TackingTime = 2.5;
+  in.JibingTime = 1.5;
+  in.SailPlanChangeTime = 3.5;
+  in.WindVSCurrent = 0.5;
+
+  std::unique_ptr<TiXmlElement> e(WriteRouteMapConfiguration(in));
+  RouteMapConfiguration out;
+  ReadRouteMapConfiguration(e.get(), out, "");
+  EXPECT_DOUBLE_EQ(out.DeltaTime, 1800.5);
+  EXPECT_DOUBLE_EQ(out.MaxDivertedCourse, 90.5);
+  EXPECT_DOUBLE_EQ(out.MaxCourseAngle, 170.5);
+  EXPECT_DOUBLE_EQ(out.MaxSearchAngle, 120.5);
+  EXPECT_DOUBLE_EQ(out.MaxTrueWindKnots, 35.5);
+  EXPECT_DOUBLE_EQ(out.MaxApparentWindKnots, 25.5);
+  EXPECT_DOUBLE_EQ(out.MaxLatitude, 55.5);
+  EXPECT_DOUBLE_EQ(out.MaxNoProgressHours, 36.5);
+  EXPECT_DOUBLE_EQ(out.TackingTime, 2.5);
+  EXPECT_DOUBLE_EQ(out.JibingTime, 1.5);
+  EXPECT_DOUBLE_EQ(out.SailPlanChangeTime, 3.5);
+  EXPECT_DOUBLE_EQ(out.WindVSCurrent, 0.5);
+}
