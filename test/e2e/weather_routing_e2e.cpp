@@ -20,7 +20,8 @@
 // computation cost as JSON.
 //
 //   weather_routing_e2e [--out result.json] [--max-steps N]
-//                       [--max-seconds S] [--verbose] <scenario-dir>
+//                       [--max-seconds S] [--climatology DIR] [--verbose]
+//                       <scenario-dir>
 //
 // A scenario directory contains scenario.xml: a WeatherRoutingConfiguration
 // file (the plugin's format) with the <Position>s used and exactly one
@@ -28,16 +29,21 @@
 //
 //   <Scenario Name="..." Description="..."
 //             Grib="forecast.grb2[;more.grb2]"
-//             SyntheticWind="dir_deg speed_kn" />
+//             SyntheticWind="dir_deg speed_kn"
+//             Climatology="1" />
 //
 // Grib files are read and served as grib_pi serves them to the plugin;
 // outside their time range there is no GRIB data, as with grib_pi, so routing
 // falls back to climatology if the configuration allows it.
 // SyntheticWind supplies a constant wind as climatology.
+// Climatology="1" supplies climatology_pi's wind atlas and current data, read
+// from --climatology DIR (default: $WEATHER_ROUTING_E2E_CLIMATOLOGY). Without
+// a data directory such a scenario is skipped (exit status 77).
 //
 // Relative file names (Boat=, polar FileName=) are resolved against the
 // scenario directory. Exit status: 0 if the scenario ran (whether or not a
-// route was found; that is reported in the JSON), 2 on usage or setup errors.
+// route was found; that is reported in the JSON), 2 on usage or setup errors,
+// 77 if the scenario was skipped.
 
 #include <chrono>
 #include <cmath>
@@ -49,6 +55,7 @@
 #include <vector>
 
 #include <wx/wx.h>
+#include <wx/filefn.h>
 #include <wx/filename.h>
 #include <wx/init.h>
 #include <wx/tokenzr.h>
@@ -63,6 +70,7 @@
 #include "GribRecordSet.h"
 #include "RouteMapOverlay.h"
 #include "Utilities.h"
+#include "climatology.h"
 #include "georef.h"
 #include "mock_gshhs.h"
 #include "mock_plugin_api.h"
@@ -176,7 +184,7 @@ wxString StateText(E2ERouteMap& map) {
 int Usage(const char* argv0) {
   fprintf(stderr,
           "usage: %s [--out result.json] [--max-steps N] [--max-seconds S] "
-          "[--verbose] <scenario-dir>\n",
+          "[--climatology DIR] [--verbose] <scenario-dir>\n",
           argv0);
   return 2;
 }
@@ -203,6 +211,8 @@ int main(int argc, char** argv) {
   long max_steps = 100000;
   double max_seconds = 3600;
   bool verbose = false;
+  wxString climatology_dir;
+  wxGetEnv("WEATHER_ROUTING_E2E_CLIMATOLOGY", &climatology_dir);
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--out") && i + 1 < argc)
       out_path = argv[++i];
@@ -210,6 +220,8 @@ int main(int argc, char** argv) {
       max_steps = atol(argv[++i]);
     else if (!strcmp(argv[i], "--max-seconds") && i + 1 < argc)
       max_seconds = atof(argv[++i]);
+    else if (!strcmp(argv[i], "--climatology") && i + 1 < argc)
+      climatology_dir = argv[++i];
     else if (!strcmp(argv[i], "--verbose"))
       verbose = true;
     else if (argv[i][0] == '-')
@@ -249,6 +261,8 @@ int main(int argc, char** argv) {
   wxString description;
   bool have_configuration = false;
   bool have_weather = false;
+  bool use_climatology = false;
+  const char* climatology_model = "none";
   std::vector<wxString> grib_files;
   RouteMapConfiguration configuration;
   RouteMap::Positions.clear();
@@ -273,6 +287,7 @@ int main(int argc, char** argv) {
                    &g_synthetic_wind_speed) != 2)
           return Fail(scenario_file + ": bad SyntheticWind");
         RouteMap::ClimatologyData = SyntheticClimatology;
+        climatology_model = "synthetic";
         have_weather = true;
       }
       if (const char* grib = e->Attribute("Grib")) {
@@ -282,7 +297,14 @@ int main(int argc, char** argv) {
           f.MakeAbsolute(dir.GetPath());
           grib_files.push_back(f.GetFullPath());
         }
-        have_weather = !grib_files.empty();
+        have_weather = have_weather || !grib_files.empty();
+      }
+      int climatology = 0;
+      if (e->QueryIntAttribute("Climatology", &climatology) == TIXML_SUCCESS &&
+          climatology) {
+        use_climatology = true;
+        climatology_model = "climatology_pi";
+        have_weather = true;
       }
     }
   }
@@ -330,6 +352,20 @@ int main(int argc, char** argv) {
   GribTimeline grib;
   if (!grib_files.empty() && !grib.Open(grib_files, error))
     return Fail("GRIB: " + error);
+
+  if (use_climatology) {
+    if (climatology_dir.IsEmpty() || !wxDirExists(climatology_dir)) {
+      fprintf(stderr,
+              "weather_routing_e2e: skipped %s: it needs climatology data; "
+              "give --climatology DIR or set "
+              "WEATHER_ROUTING_E2E_CLIMATOLOGY to an existing directory\n",
+              name.ToStdString().c_str());
+      return 77;
+    }
+    if (!e2e_climatology::Load(climatology_dir, error))
+      return Fail("climatology data in " + climatology_dir + ": " + error);
+    e2e_climatology::Install();
+  }
 
   E2ERouteMap map;
   map.SetConfiguration(configuration);
@@ -396,6 +432,7 @@ int main(int argc, char** argv) {
   json += "    \"grib_last_time\": " +
           JsonTime(grib_files.empty() ? wxDateTime() : wxDateTime(grib.LastTime())) +
           ",\n";
+  json += "    \"climatology\": " + JsonString(climatology_model) + ",\n";
   json += "    \"land\": " + JsonString(land_model) + "\n";
   json += "  },\n";
   json += "  \"outcome\": {\n";

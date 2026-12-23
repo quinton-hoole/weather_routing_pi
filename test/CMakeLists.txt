@@ -94,6 +94,8 @@ set(SRC
     ConfigurationXml_tests.cpp
     ConstraintChecker_land_tests.cpp
     ConstraintChecker_tests.cpp
+    e2e_climatology_tests.cpp
+    e2e/climatology.cpp
     georef_tests.cpp
     IsoRoute_tests.cpp
     Polar_tests.cpp
@@ -231,8 +233,15 @@ set(E2E_GRIB_SRC
     e2e/grib_pi/grib_v1_record.cpp
     e2e/grib_pi/grib_v2_record.cpp
     e2e/grib_timeline.cpp
+    e2e/climatology.cpp
 )
 add_executable(weather_routing_e2e e2e/weather_routing_e2e.cpp ${E2E_GRIB_SRC})
+# Reading climatology data loops over ~50 million bytes; unoptimised (Debug)
+# that takes ~15 s per scenario.
+if(NOT MSVC)
+  set_source_files_properties(e2e/climatology.cpp PROPERTIES
+      COMPILE_OPTIONS "-O2")
+endif()
 target_link_libraries(weather_routing_e2e PRIVATE ${HEADLESS_LIB})
 target_include_directories(weather_routing_e2e PRIVATE ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_CURRENT_LIST_DIR}/e2e)
@@ -244,6 +253,31 @@ set_target_properties(weather_routing_e2e PROPERTIES
 # Smoke tests of the runner itself; the full scenario suite and baseline
 # comparison are run separately.
 set(E2E_SCENARIOS ${CMAKE_CURRENT_LIST_DIR}/e2e/scenarios)
+
+# Scenarios that route beyond their GRIB use climatology_pi's data, which the
+# e2e.fetch-climatology test downloads (pinned and checksummed) on first use.
+# With WR_E2E_FETCH_CLIMATOLOGY off, those scenarios are skipped unless
+# WR_E2E_CLIMATOLOGY_DIR already holds the data.
+set(WR_E2E_CLIMATOLOGY_DIR ${CMAKE_BINARY_DIR}/e2e-climatology CACHE PATH
+    "climatology_pi data directory for the e2e scenarios")
+option(WR_E2E_FETCH_CLIMATOLOGY "Download climatology data for e2e tests" ON)
+if(WR_E2E_FETCH_CLIMATOLOGY)
+  add_test(NAME e2e.fetch-climatology
+      COMMAND ${CMAKE_COMMAND} -DDEST=${WR_E2E_CLIMATOLOGY_DIR}
+          -P ${CMAKE_CURRENT_LIST_DIR}/e2e/fetch_climatology.cmake)
+  set_tests_properties(e2e.fetch-climatology PROPERTIES
+      FIXTURES_SETUP e2e_climatology)
+endif()
+# add_climatology_scenario(<name> <pass-regex>)
+function(add_climatology_scenario name regex)
+  add_test(NAME e2e.${name}
+      COMMAND weather_routing_e2e --climatology ${WR_E2E_CLIMATOLOGY_DIR}
+          ${E2E_SCENARIOS}/${name})
+  set_tests_properties(e2e.${name} PROPERTIES
+      PASS_REGULAR_EXPRESSION "${regex}"
+      SKIP_REGULAR_EXPRESSION "weather_routing_e2e: skipped"
+      FIXTURES_REQUIRED e2e_climatology)
+endfunction()
 add_test(NAME e2e.synthetic-reach
     COMMAND weather_routing_e2e ${E2E_SCENARIOS}/synthetic-reach)
 set_tests_properties(e2e.synthetic-reach PROPERTIES
@@ -260,3 +294,5 @@ add_test(NAME e2e.niue-vavau-grib-ends
     COMMAND weather_routing_e2e ${E2E_SCENARIOS}/niue-vavau-grib-ends)
 set_tests_properties(e2e.niue-vavau-grib-ends PROPERTIES
     PASS_REGULAR_EXPRESSION "Isochrone exceeds GRIB data range")
+add_climatology_scenario(niue-vavau-grib-then-climatology "\"reached\": true")
+add_climatology_scenario(santa-cruz-kaneohe-2026-09-23 "\"reached\": true")
