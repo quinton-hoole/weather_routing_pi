@@ -5,6 +5,8 @@
 #include <string>
 #include "Position.h"
 #include "RouteMap.h"
+#include "Polar.h"
+#include "wx_assert_handler.h"
  class IsoRouteTest: public ::testing::Test {
  protected:
   // Must be even number of positions, just because of how initialization proceeds below.
@@ -179,10 +181,129 @@
  }
 
   // Minimal test to check that test compiles and Propagate does not crash.
- TEST_F(IsoRouteTest, PropagateBasic) {
-  RouteMapConfiguration configuration;
-  IsoRouteList isoRouteList;
-  m_isoRoute->Propagate(isoRouteList, configuration);
+ // A fully initialised configuration for propagation tests. The default
+ // constructor leaves most numeric fields uninitialised, so set every field
+ // that Position::Propagate and the constraint checks read. Constraints are
+ // relaxed; there is no GRIB and no climatology unless a test enables it.
+ static void InitPropagationConfiguration(RouteMapConfiguration& c) {
+   c.StartTime = wxDateTime(1, wxDateTime::Jan, 2026, 12, 0, 0);
+   c.time = c.StartTime;
+   c.UseCurrentTime = false;
+   c.DeltaTime = c.UsedDeltaTime = 3600;  // 1 hour steps
+   c.Integrator = RouteMapConfiguration::NEWTON;
+   c.MaxDivertedCourse = 180;  // disabled
+   c.MaxCourseAngle = 180;     // disabled
+   c.MaxSearchAngle = 180;     // disabled
+   c.MaxTrueWindKnots = 100;
+   c.MaxApparentWindKnots = 100;
+   c.MaxSwellMeters = 100;
+   c.MaxLatitude = 90;
+   c.TackingTime = c.JibingTime = c.SailPlanChangeTime = 0;
+   c.WindVSCurrent = 0;  // disabled
+   c.SafetyMarginLand = 0;
+   c.AvoidCycloneTracks = false;
+   c.CycloneMonths = c.CycloneDays = 0;
+   c.UseGrib = false;
+   c.ClimatologyType = RouteMapConfiguration::DISABLED;
+   c.AllowDataDeficient = false;
+   c.WindStrength = 1;
+   c.UpwindEfficiency = c.DownwindEfficiency = 1;
+   c.NightCumulativeEfficiency = 1;
+   c.DetectLand = c.DetectBoundary = false;
+   c.Currents = false;
+   c.OptimizeTacking = false;
+   c.InvertedRegions = c.Anchoring = false;
+   c.UseMotor = false;
+   c.MotorSpeedThreshold = c.MotorSpeed = 0;
+   c.FromDegree = 0;
+   c.ToDegree = 180;
+   c.ByDegrees = 15;
+   c.DegreeSteps.clear();
+   for (double twa = -165; twa <= 180; twa += 15) c.DegreeSteps.push_back(twa);
+   c.StartLat = c.StartLon = 0;
+   c.EndLat = 10;
+   c.EndLon = 0;
+   c.StartEndBearing = 0;
+   c.positive_longitudes = false;
+   c.grib = nullptr;
+   c.grib_is_data_deficient = false;
+   c.polar_status = POLAR_SPEED_SUCCESS;
+   c.land_crossing = c.boundary_crossing = false;
+ }
+
+ // Constant 12 knot wind from 010, standing in for climatology data.
+ // Not 000: the fixture has a position at exactly (0,0), and with 15 degree
+ // TWA steps a wind from 000 gives courses of exactly +/-90 there, where
+ // ll_gc_ll() currently returns NaN (exactly on the equator, due east/west).
+ static bool ConstantWind(int /*setting*/, const wxDateTime& /*time*/,
+                          double /*lat*/, double /*lon*/, double& dir,
+                          double& speed) {
+   dir = 10;
+   speed = 12;
+   return true;
+ }
+
+ TEST_F(IsoRouteTest, PropagateWithoutWindDataFails) {
+   // No GRIB and no climatology: every position fails to read wind, so
+   // nothing propagates, and the reason is recorded without wx asserts.
+   RouteMapConfiguration configuration;
+   InitPropagationConfiguration(configuration);
+   IsoRouteList isoRouteList;
+   const int asserts_before = g_wx_assert_count;
+
+   EXPECT_FALSE(m_isoRoute->Propagate(isoRouteList, configuration));
+
+   EXPECT_TRUE(isoRouteList.empty());
+   Position* p = m_isoRoute->skippoints->point;
+   do {
+     EXPECT_TRUE(p->propagated);
+     EXPECT_EQ(p->propagation_error, PROPAGATION_WIND_DATA_FAILED);
+     p = p->next;
+   } while (p != m_isoRoute->skippoints->point);
+   EXPECT_FALSE(configuration.wind_data_status.IsEmpty());
+   EXPECT_EQ(g_wx_assert_count, asserts_before);
+ }
+
+ TEST_F(IsoRouteTest, PropagateWithConstantWindAdvancesEachPosition) {
+   // With wind (a constant wind via the climatology hook) and a boat
+   // polar, each position propagates into a new route of positions about one
+   // hour's sailing away, each linked back to its parent.
+   RouteMapConfiguration configuration;
+   InitPropagationConfiguration(configuration);
+   Polar polar;
+   wxString message;
+   ASSERT_TRUE(polar.Open(wxString(TESTDATADIR) +
+                              "/polars/Hallberg-Rassy_40_test.pol",
+                          message))
+       << message;
+   configuration.boat.Polars.push_back(polar);
+   // As the app does after loading polars: compute where each polar applies.
+   configuration.boat.GenerateCrossOverChart();
+   configuration.ClimatologyType = RouteMapConfiguration::AVERAGE;
+   auto saved_climatology = RouteMap::ClimatologyData;
+   RouteMap::ClimatologyData = ConstantWind;
+   IsoRouteList isoRouteList;
+   const int asserts_before = g_wx_assert_count;
+
+   const bool propagated = m_isoRoute->Propagate(isoRouteList, configuration);
+   RouteMap::ClimatologyData = saved_climatology;
+
+   EXPECT_TRUE(propagated);
+   // One new route per source position.
+   EXPECT_EQ(isoRouteList.size(), m_positionCount);
+   for (IsoRoute* route : isoRouteList) {
+     Position* q = route->skippoints->point;
+     do {
+       ASSERT_NE(q->parent, nullptr);
+       EXPECT_TRUE(std::isfinite(q->lat) && std::isfinite(q->lon));
+       const double nm = q->Distance(q->parent);
+       // A 40ft boat in 12 knots: somewhere between 0.5 and 10 nm in an hour.
+       EXPECT_GT(nm, 0.5);
+       EXPECT_LT(nm, 10.0);
+       q = q->next;
+     } while (q != route->skippoints->point);
+   }
+   EXPECT_EQ(g_wx_assert_count, asserts_before);
  }
 
  // Minimal test to check that test compiles and PropagateToEnd does not crash.
