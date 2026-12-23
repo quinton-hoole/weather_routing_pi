@@ -69,6 +69,7 @@
 #include <functional>
 #include <list>
 #include <map>
+#include <vector>
 #include <algorithm>
 
 #include "Utilities.h"
@@ -277,6 +278,7 @@ bool RouteMap::Propagate() {
   configuration.wind_data_status = wxEmptyString;
   configuration.boundary_crossing = false;
   configuration.land_crossing = false;
+  configuration.rejection_counts.fill(0);
 
   // reset grib data deficient flag
   bool grib_is_data_deficient = false;
@@ -383,10 +385,13 @@ bool RouteMap::Propagate() {
     origin.push_back(update);
     if (update->Contains(m_Configuration.EndLat, m_Configuration.EndLon)) {
       SetFinished(true);  // Route reached the destination
+    } else {
+      UpdateProgress(update, configuration);  // may give up
     }
   } else {
     // No further propagation possible, but we may still have a useful partial
     // route Mark as finished but indicate destination wasn't reached
+    AddRejections(configuration);
     SetFinished(false);
   }
 
@@ -541,7 +546,78 @@ void RouteMap::Reset() {
   m_bLandCrossing = false;
   m_bBoundaryCrossing = false;
 
+  m_BestDistToEnd = INFINITY;
+  m_BestDistTime = m_Configuration.StartTime;
+  m_bNoProgress = false;
+  m_RejectionCounts.fill(0);
+
   Unlock();
+}
+
+void RouteMap::AddRejections(const RouteMapConfiguration& configuration) {
+  for (size_t i = 0; i < m_RejectionCounts.size(); i++)
+    m_RejectionCounts[i] += configuration.rejection_counts[i];
+}
+
+/* Called with the lock held, for each new isochrone that does not contain the
+ * destination. Tracks the closest approach to the destination, and gives up
+ * if it has not improved for MaxNoProgressHours of passage time. */
+void RouteMap::UpdateProgress(const IsoChron* isochron,
+                              const RouteMapConfiguration& configuration) {
+  double closest = INFINITY;
+  for (IsoRoute* route : isochron->routes) {
+    Position* p = route->skippoints->point;
+    do {
+      closest = std::min(closest, DistGreatCircle(p->lat, p->lon,
+                                                  m_Configuration.EndLat,
+                                                  m_Configuration.EndLon));
+      p = p->next;
+    } while (p != route->skippoints->point);
+  }
+
+  if (closest < m_BestDistToEnd - kMinProgressNm) {
+    m_BestDistToEnd = closest;
+    m_BestDistTime = isochron->time;
+    m_RejectionCounts.fill(0);  // report only reasons since the last progress
+    return;
+  }
+
+  AddRejections(configuration);
+  const double hours =
+      (isochron->time - m_BestDistTime).GetSeconds().ToDouble() / 3600;
+  if (m_Configuration.MaxNoProgressHours > 0 &&
+      hours >= m_Configuration.MaxNoProgressHours) {
+    m_bNoProgress = true;
+    SetFinished(false);
+  }
+}
+
+wxString RouteMap::GetRejectionSummary(size_t max_reasons) {
+  Lock();
+  std::array<long, PROPAGATION_ERROR_COUNT> counts = m_RejectionCounts;
+  Unlock();
+
+  long total = 0;
+  std::vector<std::pair<long, int>> reasons;  // (count, reason)
+  for (int i = 0; i < PROPAGATION_ERROR_COUNT; i++) {
+    total += counts[i];
+    if (counts[i] > 0) reasons.emplace_back(counts[i], i);
+  }
+  if (total == 0) return wxEmptyString;
+
+  std::sort(reasons.begin(), reasons.end(),
+            [](const std::pair<long, int>& a, const std::pair<long, int>& b) {
+              return a.first > b.first;
+            });
+  wxString summary;
+  for (size_t i = 0; i < reasons.size() && i < max_reasons; i++) {
+    if (i) summary += ", ";
+    summary += wxString::Format(
+        "%s %.0f%%",
+        Position::GetErrorText(static_cast<PropagationError>(reasons[i].second)),
+        100.0 * reasons[i].first / total);
+  }
+  return summary;
 }
 
 typedef wxWeakRef<Shared_GribRecordSet> Shared_GribRecordSetRef;

@@ -24,6 +24,7 @@
 #include <wx/object.h>
 #include <wx/weakref.h>
 
+#include <array>
 #include <list>
 
 #include "ODAPI.h"
@@ -323,6 +324,14 @@ struct RouteMapConfiguration {
    * calculation will fail.
    */
   double MaxLatitude;
+
+  /**
+   * Give up when the route has made no progress towards the destination for
+   * this many hours of passage time: the closest point of each new isochrone
+   * to the destination has not improved on the best so far by at least
+   * RouteMap::kMinProgressNm. 0 disables the check.
+   */
+  double MaxNoProgressHours = 48;
 
   /**
    * The penalty time to tack the boat, in seconds.
@@ -654,6 +663,9 @@ struct RouteMapConfiguration {
   bool land_crossing;
   // Set to true if the route crossed a boundary.
   bool boundary_crossing;
+  /** Count of headings rejected for each reason during one propagation step
+   * (see Position::Propagate). */
+  std::array<int, PROPAGATION_ERROR_COUNT> rejection_counts{};
 };
 
 bool operator!=(const RouteMapConfiguration& c1,
@@ -743,6 +755,11 @@ public:
    * @return true if the route crosses a boundary
    */
   LOCKING_ACCESSOR(BoundaryCrossing, m_bBoundaryCrossing)
+  /**
+   * Thread-safe accessor: true if routing stopped because it made no progress
+   * towards the destination for MaxNoProgressHours.
+   */
+  LOCKING_ACCESSOR(NoProgress, m_bNoProgress)
 
   /**
    * Thread-safe accessor to get the polar computation status.
@@ -955,6 +972,17 @@ public:
   /** Collect error information from all positions in the most recent isochrone.
    */
   wxString GetRoutingErrorInfo();
+  /**
+   * The most common reasons headings were rejected since the route last made
+   * progress towards the destination, most common first, with their share,
+   * e.g. "Exceeded maximum apparent wind 64%, Land intersection detected 21%".
+   * Empty if no headings were rejected.
+   */
+  wxString GetRejectionSummary(size_t max_reasons = 3);
+
+  /** Minimum reduction in the closest distance to the destination (nm) that
+   * counts as progress for MaxNoProgressHours. */
+  static constexpr double kMinProgressNm = 1.0;
 
 protected:
   void SetFinished(bool destination) {
@@ -1073,6 +1101,16 @@ private:
   wxString m_bGribError;
   bool m_bLandCrossing;
   bool m_bBoundaryCrossing;
+
+  // Progress towards the destination (for MaxNoProgressHours).
+  void UpdateProgress(const IsoChron* isochron,
+                      const RouteMapConfiguration& configuration);
+  void AddRejections(const RouteMapConfiguration& configuration);
+  double m_BestDistToEnd;     // closest any isochrone has come (nm)
+  wxDateTime m_BestDistTime;  // time of the isochrone that came closest
+  bool m_bNoProgress;
+  // Heading rejections since the closest approach last improved.
+  std::array<long, PROPAGATION_ERROR_COUNT> m_RejectionCounts;
 
   wxString m_ErrorMsg;
 

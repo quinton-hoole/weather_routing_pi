@@ -53,7 +53,13 @@ enum PropagationError {
   /** Cyclone track crossing detected during propagation. */
   PROPAGATION_CYCLONE_TRACK_CROSSING = 14,
   /** Propagation angle error. */
-  PROPAGATION_ANGLE_ERROR = 15
+  PROPAGATION_ANGLE_ERROR = 15,
+  /** Course exceeds the maximum course angle from the start-end bearing. */
+  PROPAGATION_EXCEEDED_MAX_COURSE_ANGLE = 16,
+  /** Course diverts too far from the bearing to the destination. */
+  PROPAGATION_EXCEEDED_MAX_DIVERTED_COURSE = 17,
+  /** Number of values above; not an error. Keep last. */
+  PROPAGATION_ERROR_COUNT
 };
 
 /**

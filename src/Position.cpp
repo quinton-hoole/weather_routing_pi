@@ -197,6 +197,7 @@ bool Position::rk_step(double timeseconds, double cog, double dist, double twa,
   if (!boat_data.GetBoatSpeedForPolar(configuration, weather_data, timeseconds,
                                       newpolar, twa, ctw, data_mask,
                                       true /* check bounds */, "rk_step")) {
+    propagation_error = PROPAGATION_BOAT_SPEED_COMPUTATION_FAILED;
     return false;
   }
   rk_cog = boat_data.cog;
@@ -228,6 +229,9 @@ bool Position::Propagate(IsoRouteList& routelist,
   WeatherData weather_data(this);
   if (!weather_data.ReadWeatherDataAndCheckConstraints(
           configuration, this, data_mask, propagation_error, false /*end*/)) {
+    // Every heading from this position is rejected for the same reason.
+    configuration.rejection_counts[propagation_error] +=
+        configuration.DegreeSteps.size();
     return false;
   }
 
@@ -277,6 +281,7 @@ bool Position::Propagate(IsoRouteList& routelist,
       if (!boat_data.GetBestPolarAndBoatSpeed(
               configuration, weather_data, twa, ctw, parent_heading, data_mask,
               this->polar, newpolar, timeseconds)) {
+        configuration.rejection_counts[PROPAGATION_POLAR_CONSTRAINTS]++;
         continue;
       }
 
@@ -302,6 +307,8 @@ bool Position::Propagate(IsoRouteList& routelist,
                      twa + k3_BG - boat_data.cog, configuration,
                      configuration.grib, rk_time, newpolar, k4_BG, k4_dist,
                      data_mask)) {
+          // rk_step() sets propagation_error on failure.
+          configuration.rejection_counts[propagation_error]++;
           continue;
         }
 
@@ -324,10 +331,14 @@ bool Position::Propagate(IsoRouteList& routelist,
       if (configuration.positive_longitudes && dlon < 0) dlon += 360;
       if (!ConstraintChecker::CheckMaxCourseAngleConstraint(configuration, dlat,
                                                             dlon)) {
+        configuration
+            .rejection_counts[PROPAGATION_EXCEEDED_MAX_COURSE_ANGLE]++;
         continue;
       }
       if (!ConstraintChecker::CheckMaxDivertedCourse(configuration, dlat,
                                                      dlon)) {
+        configuration
+            .rejection_counts[PROPAGATION_EXCEEDED_MAX_DIVERTED_COURSE]++;
         continue;
       }
 
@@ -335,6 +346,7 @@ bool Position::Propagate(IsoRouteList& routelist,
       if (!ConstraintChecker::CheckMaxApparentWindConstraint(
               configuration, boat_data.stw, twa, weather_data.twsOverWater,
               propagation_error)) {
+        configuration.rejection_counts[PROPAGATION_EXCEEDED_APPARENT_WIND]++;
         continue;
       }
 
@@ -360,6 +372,7 @@ bool Position::Propagate(IsoRouteList& routelist,
         if (!ConstraintChecker::CheckLandConstraint(
                 configuration, lat, lon, dlat1, dlon1, boat_data.cog)) {
           configuration.land_crossing = true;
+          configuration.rejection_counts[PROPAGATION_LAND_INTERSECTION]++;
           continue;
         }
 
@@ -367,6 +380,7 @@ bool Position::Propagate(IsoRouteList& routelist,
         if (configuration.DetectBoundary) {
           if (EntersBoundary(dlat1, dlon1)) {
             configuration.boundary_crossing = true;
+            configuration.rejection_counts[PROPAGATION_BOUNDARY_INTERSECTION]++;
             continue;
           }
         }
@@ -374,6 +388,7 @@ bool Position::Propagate(IsoRouteList& routelist,
       /* crosses cyclone track(s)? */
       if (!ConstraintChecker::CheckCycloneTrackConstraint(configuration, lat,
                                                           lon, dlat, dlon)) {
+        configuration.rejection_counts[PROPAGATION_CYCLONE_TRACK_CROSSING]++;
         continue;
       }
 
@@ -432,13 +447,15 @@ wxString Position::GetErrorText(PropagationError error) {
                                    _("Land safety margin exceeded"),
                                    _("Boundary intersection detected"),
                                    _("Cyclone track crossing detected"),
-                                   _("No valid angles found")};
+                                   _("No valid angles found"),
+                                   _("Exceeded maximum course angle"),
+                                   _("Exceeded maximum diverted course")};
   // One text per PropagationError value, in enum order.
   static_assert(sizeof(error_texts) / sizeof(error_texts[0]) ==
-                    PROPAGATION_ANGLE_ERROR + 1,
+                    PROPAGATION_ERROR_COUNT,
                 "error_texts must match the PropagationError enum");
 
-  if (error >= 0 && error <= PROPAGATION_ANGLE_ERROR)
+  if (error >= 0 && error < PROPAGATION_ERROR_COUNT)
     return error_texts[error];
   else
     return _("Unknown error");
