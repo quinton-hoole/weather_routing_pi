@@ -1084,7 +1084,10 @@ void ll_gc_ll(double lat, double lon, double brg, double dist, double* dlat,
       s1 = HALFPI - th1;
     else {
       s1 = (fabs(M) >= 1.) ? 0. : acos(M);
-      s1 = sinth1 / sin(s1);
+      // |M| == 1 only on the equator heading due east or west, where s1 is
+      // now 0 and sinth1 is 0 too: avoid 0/0 (NaN). The limit of the ratio
+      // is 0, giving s1 = acos(0) = pi/2 below, as for latitudes just off 0.
+      s1 = (sin(s1) == 0.) ? 0. : sinth1 / sin(s1);
       s1 = (fabs(s1) >= 1.) ? 0. : acos(s1);
     }
   }

@@ -40,6 +40,7 @@ set(SRC
     # Test source files, in alphabetical order
     ConstraintChecker_land_tests.cpp
     ConstraintChecker_tests.cpp
+    georef_tests.cpp
     IsoRoute_tests.cpp
     Polar_tests.cpp
     PolygonRegion_tests.cpp
