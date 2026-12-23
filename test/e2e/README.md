@@ -38,11 +38,38 @@ element naming the weather source:
           SyntheticWind="90 15" />
 ```
 
+- `Grib="forecast.grb2[;more.grb2]"`: GRIB files, read with grib_pi's own
+  reader (vendored in `grib_pi/`, see `grib_pi/VENDORED.md`) and served the
+  way grib_pi serves them to the plugin: a record set interpolated to each
+  time the route needs, and nothing outside the files' time range, so a
+  route then falls back to climatology if its configuration allows.
 - `SyntheticWind="<direction deg> <speed kn>"`: constant wind everywhere,
   supplied as climatology (use `UseGrib="0" ClimatologyType="5"`, i.e.
   AVERAGE).
 
-GRIB files and climatology data will follow.
+Climatology data will follow.
+
+### Land
+
+There is no land data yet: the runner treats the whole world as sea, and
+reports `"land": "none"` in the result.
+
+### Making scenario GRIB files
+
+Full forecast files are too large to commit. `tools/make_scenario_grib.py`
+crops one to the route's area and time window, keeps only the fields routing
+uses (wind, gusts, waves, pressure) and repacks it with simple packing, which
+the runner can read without JPEG2000/CCSDS decoders:
+
+```sh
+python3 -m venv /tmp/gribenv && /tmp/gribenv/bin/pip install eccodes numpy
+/tmp/gribenv/bin/python test/e2e/tools/make_scenario_grib.py \
+    full-forecast.grb2 test/e2e/scenarios/NAME/forecast.grb2 \
+    --lat -21.5 -16.5 --lon -176.5 -167.0 [--from '2026-09-14 00:00' --hours 72]
+```
+
+The scenario GRIB files are cropped from ECMWF open data forecasts
+(Copyright ECMWF, CC BY 4.0, https://www.ecmwf.int/en/forecasts/datasets/open-data).
 
 The `Boat=` file and the polar `FileName=`s it names are resolved relative to
 the scenario directory; shared polars live in `polars/`. The runner works on a
