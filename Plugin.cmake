@@ -54,6 +54,7 @@ set(SRC
   src/BoatDialog.cpp
   src/ConfigurationBatchDialog.cpp
   src/ConfigurationDialog.cpp
+  src/ConfigurationXml.cpp
   src/ConstraintChecker.cpp
   src/cutil.cpp
   src/EditPolarDialog.cpp
@@ -88,6 +89,7 @@ set(SRC
   include/Boat.h
   include/ConfigurationBatchDialog.h
   include/ConfigurationDialog.h
+  include/ConfigurationXml.h
   include/ConstraintChecker.h
   include/cutil.h
   include/EditPolarDialog.h

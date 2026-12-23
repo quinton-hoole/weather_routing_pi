@@ -55,6 +55,7 @@ set(PLUGIN_SRC
     ${CMAKE_SOURCE_DIR}/src/BoatDialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ConfigurationBatchDialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ConfigurationDialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/ConfigurationXml.cpp
     ${CMAKE_SOURCE_DIR}/src/ConstraintChecker.cpp
     ${CMAKE_SOURCE_DIR}/src/EditPolarDialog.cpp
     ${CMAKE_SOURCE_DIR}/src/FilterRoutesDialog.cpp
@@ -89,6 +90,7 @@ add_library(${HEADLESS_LIB} STATIC ${PLUGIN_SRC} ${MOCK_SRC})
 
 set(SRC
     # Test source files, in alphabetical order
+    ConfigurationXml_tests.cpp
     ConstraintChecker_land_tests.cpp
     ConstraintChecker_tests.cpp
     georef_tests.cpp
