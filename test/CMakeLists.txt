@@ -124,7 +124,7 @@ target_link_libraries(${PROJECT_NAME}
         ocpn::libtess2
         ocpn::pugixml
         ocpn::tinyxml
-        ocpn::dc-utils
+        ocpn::plugin-dc  # dc-utils plus OpenGL and GLU, as the plugin links
         ocpn::jsonlib
         # ocpn::api_wx32
         # ocpn::iso8211
@@ -137,6 +137,16 @@ target_link_libraries(${PROJECT_NAME}
 # MSVC only defines M_PI and friends in <cmath> with _USE_MATH_DEFINES.
 if (MSVC)
   target_compile_definitions(${PROJECT_NAME} PRIVATE _USE_MATH_DEFINES)
+endif ()
+
+# opencpn-libs' ocpn_plugin.h uses uint8_t/uint64_t without including
+# <cstdint>. Older toolchains pulled it in indirectly; GCC 15 (flatpak SDK
+# 25.08) does not, so files that include ocpn_plugin.h first fail to compile.
+# Force-include it for the test build until the header is fixed upstream.
+if (NOT MSVC)
+  target_compile_options(${PROJECT_NAME} PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-include$<SEMICOLON>cstdint>
+  )
 endif ()
 
 # MSVC: ocpn_plugin.h marks the API classes DECL_EXP (__declspec(dllexport)),

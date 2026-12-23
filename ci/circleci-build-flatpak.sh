@@ -95,6 +95,18 @@ cmake \
 # Do not build flatpak in parallel; make becomes unreliable
 make -j 1 VERBOSE=1 flatpak
 
+# Build and run the unit tests in the OpenCPN flatpak's development
+# environment: 'flatpak run --devel' runs the app with its SDK, so wx headers
+# and libraries come from the OpenCPN app under /app, as in the plugin build.
+# The packaging build above is left untouched.
+src_dir=$(cd ..; pwd)
+ocpn_sdk=$(flatpak info -m org.opencpn.OpenCPN | sed -n 's/^sdk=//p')
+echo "OpenCPN flatpak SDK: $ocpn_sdk"
+flatpak install --user -y --or-update --noninteractive flathub "$ocpn_sdk"
+flatpak run --devel --share=network --filesystem="$src_dir" \
+    --command=bash org.opencpn.OpenCPN -c \
+    "BUILD_TEST_DIR='$src_dir/$builddir/build-test' '$src_dir/ci/run-unit-tests.sh'"
+
 # Restore permissions and owner in build tree.
 if [ -d /ci-source ]; then sudo chown --reference=/ci-source -R . ../cache; fi
 sudo chown --reference=.. .

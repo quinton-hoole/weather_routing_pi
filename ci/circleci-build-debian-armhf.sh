@@ -107,6 +107,9 @@ cmake "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE:-Release}" -DOCPN_TARGET_TUPLE="@TA
 make -j $(nproc) VERBOSE=1 tarball
 ldd  app/*/lib/opencpn/*.so
 
+# Build and run the unit tests in a separate build directory.
+/ci-source/ci/run-unit-tests.sh
+
 cd /
 setfacl --restore=/ci-source.permissions
 EOF
