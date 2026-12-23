@@ -56,6 +56,11 @@ TEST(PositionErrorTextTest, EachErrorHasItsOwnText) {
     // The last value was previously read past the end of the table.
     EXPECT_EQ(Position::GetErrorText(PROPAGATION_ANGLE_ERROR),
               "No valid angles found");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_EXCEEDED_MAX_COURSE_ANGLE),
+              "Exceeded maximum course angle");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_EXCEEDED_MAX_DIVERTED_COURSE),
+              "Exceeded maximum diverted course");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_ERROR_COUNT), "Unknown error");
     EXPECT_EQ(Position::GetErrorText(static_cast<PropagationError>(99)),
               "Unknown error");
 }

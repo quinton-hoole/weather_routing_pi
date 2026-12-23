@@ -44,6 +44,7 @@ set(SRC
     Polar_tests.cpp
     PolygonRegion_tests.cpp
     Position_tests.cpp
+    RouteMap_tests.cpp
     RoutePoint_tests
     Utilities_tests.cpp
     wx_assert_handler.cpp  # Non-interactive wx asserts (no dialog on Windows)

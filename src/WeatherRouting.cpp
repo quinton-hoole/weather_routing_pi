@@ -2348,6 +2348,8 @@ bool WeatherRouting::OpenXML(wxString filename, bool reportfailure) {
         configuration.MaxSwellMeters =
             AttributeDouble(e, "MaxSwellMeters", 20.);
         configuration.MaxLatitude = AttributeDouble(e, "MaxLatitude", 90);
+        configuration.MaxNoProgressHours =
+            AttributeDouble(e, "MaxNoProgressHours", 48);
         configuration.TackingTime = AttributeDouble(e, "TackingTime", 0);
         configuration.JibingTime = AttributeDouble(e, "JibingTime", 0);
         configuration.SailPlanChangeTime =
@@ -2488,6 +2490,7 @@ void WeatherRouting::SaveXML(wxString filename) {
 
     c->SetDoubleAttribute("MaxSwellMeters", configuration.MaxSwellMeters);
     c->SetAttribute("MaxLatitude", configuration.MaxLatitude);
+    c->SetAttribute("MaxNoProgressHours", configuration.MaxNoProgressHours);
     c->SetAttribute("TackingTime", configuration.TackingTime);
     c->SetAttribute("JibingTime", configuration.JibingTime);
     c->SetAttribute("SailPlanChangeTime", configuration.SailPlanChangeTime);
@@ -2759,42 +2762,30 @@ void WeatherRoute::Update(WeatherRouting* wr, bool stateonly) {
       if (routemapoverlay->ReachedDestination())
         State = _("Complete");
       else {
-        State = "";
-        bool needsComma = false;
+        // Say why the route failed: what stopped it (out of GRIB data, or no
+        // progress towards the destination), then the most common reasons
+        // headings were rejected since it last made progress. (The land,
+        // boundary and wind-data flags used to be listed here, but they are
+        // set if any heading at any time hit them, so were often misleading.)
+        State = _("No route found");
         wxString weatherStatus = routemapoverlay->GetWeatherForecastError();
         if (weatherStatus != wxEmptyString) {
-          if (needsComma) State += ", ";
+          State += ": ";
           State += _("Grib");
           State += ": ";
           State += weatherStatus;
-          needsComma = true;
-        }
-        PolarSpeedStatus polarStatus = routemapoverlay->GetPolarStatus();
-        if (polarStatus != POLAR_SPEED_SUCCESS) {
-          if (needsComma) State += ", ";
-          State += _("Polar");
+        } else if (routemapoverlay->NoProgress()) {
           State += ": ";
-          State += Polar::GetPolarStatusMessage(polarStatus);
-          needsComma = true;
+          State += wxString::Format(
+              _("no progress towards the destination for %g hours"),
+              routemapoverlay->GetConfiguration().MaxNoProgressHours);
         }
-        wxString gribError = routemapoverlay->GetGribError();
-        if (gribError != wxEmptyString) {
-          if (needsComma) State += ", ";
-          State += gribError;
-          needsComma = true;
-        }
-        if (routemapoverlay->LandCrossing()) {
-          if (needsComma) State += ", ";
-          State += _("Land");
+        wxString reasons = routemapoverlay->GetRejectionSummary();
+        if (!reasons.IsEmpty()) {
+          State += ". ";
+          State += _("Most common reasons");
           State += ": ";
-          State += _("Failed");
-          needsComma = true;
-        }
-        if (routemapoverlay->BoundaryCrossing()) {
-          if (needsComma) State += ", ";
-          State += _("Boundary");
-          State += ": ";
-          State += _("Failed");
+          State += reasons;
         }
       }
     } else {
@@ -3606,6 +3597,7 @@ RouteMapConfiguration WeatherRouting::DefaultConfiguration() {
 
   configuration.MaxSwellMeters = 20.;
   configuration.MaxLatitude = 90;
+  configuration.MaxNoProgressHours = 48;
   configuration.TackingTime = 0;
   configuration.JibingTime = 0;
   configuration.SailPlanChangeTime = 0;
