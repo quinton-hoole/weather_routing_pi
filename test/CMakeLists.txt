@@ -36,25 +36,19 @@ adv
 aui
 REQUIRED)
 
-set(SRC
-    # Test source files, in alphabetical order
-    ConstraintChecker_land_tests.cpp
-    ConstraintChecker_tests.cpp
-    georef_tests.cpp
-    IsoRoute_tests.cpp
-    Polar_tests.cpp
-    PolygonRegion_tests.cpp
-    Position_tests.cpp
-    RouteMap_tests.cpp
-    RoutePoint_tests
-    Utilities_tests.cpp
-    wx_assert_handler.cpp  # Non-interactive wx asserts (no dialog on Windows)
+# The plugin's sources plus a mock of the OpenCPN plugin API, built once as a
+# static library so that the unit tests and other headless tools (e.g. the
+# end-to-end routing runner) can share it without OpenCPN or a display.
+set(HEADLESS_LIB weather_routing_headless)
 
-    #Mock source files, in alphabetical order
+set(MOCK_SRC
+    # Mock source files, in alphabetical order
     mock_plugin_api.cpp
     mock_plugin_impl.c # For functions with "C" linkage
     mock_plugin_impl.cpp # For functions with C++ linkage.
+)
 
+set(PLUGIN_SRC
     # Plugin files, in alphabetical order
     ${CMAKE_SOURCE_DIR}/src/AboutDialog.cpp
     ${CMAKE_SOURCE_DIR}/src/Boat.cpp
@@ -90,17 +84,35 @@ set(SRC
     ${CMAKE_SOURCE_DIR}/src/weather_routing_pi.cpp
     ${CMAKE_SOURCE_DIR}/src/zuFile.cpp
 )
+
+add_library(${HEADLESS_LIB} STATIC ${PLUGIN_SRC} ${MOCK_SRC})
+
+set(SRC
+    # Test source files, in alphabetical order
+    ConstraintChecker_land_tests.cpp
+    ConstraintChecker_tests.cpp
+    georef_tests.cpp
+    IsoRoute_tests.cpp
+    Polar_tests.cpp
+    PolygonRegion_tests.cpp
+    Position_tests.cpp
+    RouteMap_tests.cpp
+    RoutePoint_tests
+    Utilities_tests.cpp
+    wx_assert_handler.cpp  # Non-interactive wx asserts (no dialog on Windows)
+)
 add_executable(${PROJECT_NAME} ${SRC})
+target_link_libraries(${PROJECT_NAME} PRIVATE ${HEADLESS_LIB})
 
 # Compile and link with code coverage (only for GCC or Clang)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(${PROJECT_NAME} PRIVATE -coverage)
-    target_link_options(${PROJECT_NAME} PRIVATE -coverage)
+    target_compile_options(${HEADLESS_LIB} PUBLIC -coverage)
+    target_link_options(${HEADLESS_LIB} PUBLIC -coverage)
 endif()
 
 # Uncomment include directories as needed - @todo tests should inherit this from main plugin
-target_include_directories(${PROJECT_NAME} 
-    PRIVATE
+target_include_directories(${HEADLESS_LIB}
+    PUBLIC
         ${CMAKE_SOURCE_DIR}/include
         ${CMAKE_BINARY_DIR}/include
         ${CMAKE_SOURCE_DIR}/src
@@ -111,16 +123,12 @@ target_include_directories(${PROJECT_NAME}
         ${CMAKE_SOURCE_DIR}/opencpn-libs/jsonlib/include
         ${CMAKE_SOURCE_DIR}/opencpn-libs/odapi
         ${CMAKE_SOURCE_DIR}/opencpn-libs/pugixml
-        ${GTEST_INCLUDE_DIRS}
-        ${GMOCK_INCLUDE_DIRS}
         ${wxWidgets_INCLUDE_DIRS}
 )
 
 # Uncomment required libraries as needed - @todo tests should inherit this from main plugin
-target_link_libraries(${PROJECT_NAME} 
-    PRIVATE 
-        GTest::gtest_main
-        GTest::gmock_main
+target_link_libraries(${HEADLESS_LIB}
+    PUBLIC
         ${wxWidgets_LIBRARIES}
         ocpn::api
         ocpn::libtess2
@@ -135,10 +143,15 @@ target_link_libraries(${PROJECT_NAME}
         ocpn::bzip2
         ocpn::zlib
 )
+target_link_libraries(${PROJECT_NAME}
+    PRIVATE
+        GTest::gtest_main
+        GTest::gmock_main
+)
 
 # MSVC only defines M_PI and friends in <cmath> with _USE_MATH_DEFINES.
 if (MSVC)
-  target_compile_definitions(${PROJECT_NAME} PRIVATE _USE_MATH_DEFINES)
+  target_compile_definitions(${HEADLESS_LIB} PUBLIC _USE_MATH_DEFINES)
 endif ()
 
 # opencpn-libs' ocpn_plugin.h uses uint8_t/uint64_t without including
@@ -159,7 +172,7 @@ endif ()
 # static dc_utils library (which includes ocpn_plugin.h via pidc.h). This only
 # affects test builds; the packaged plugin is built separately.
 if (MSVC)
-  target_compile_definitions(${PROJECT_NAME} PRIVATE DECL_EXP=)
+  target_compile_definitions(${HEADLESS_LIB} PUBLIC DECL_EXP=)
   if (TARGET _DC_UTILS)
     target_compile_definitions(_DC_UTILS PRIVATE DECL_EXP=)
   endif ()
@@ -168,7 +181,7 @@ endif ()
 # Windows: OpenGL headers (GL/glext.h etc.) come from opencpn-libs/WindowsHeaders,
 # as for the main plugin (see cmake/PluginLibs.cmake).
 if (TARGET windows::headers)
-  target_link_libraries(${PROJECT_NAME} PRIVATE windows::headers)
+  target_link_libraries(${HEADLESS_LIB} PUBLIC windows::headers)
 endif ()
 
 # Workaround as per https://discourse.cmake.org/t/how-to-get-an-lc-rpath-and-rpath-prefix-on-a-dylib-on-macos/5540/5
@@ -192,7 +205,7 @@ add_test(NAME weather_routing_pi_tests COMMAND weather_routing_pi_tests)
 gtest_discover_tests(${PROJECT_NAME} DISCOVERY_MODE PRE_TEST)
 
 # Create UNIT_UNDER_TEST_OBJECT_DIR variable
-set(OBJECT_DIR ${CMAKE_BINARY_DIR}/test/CMakeFiles/${PROJECT_NAME}.dir)
+set(OBJECT_DIR ${CMAKE_BINARY_DIR}/test/CMakeFiles/${HEADLESS_LIB}.dir)
 set(UNIT_UNDER_TEST_OBJECT_DIR ${OBJECT_DIR}/__/src)
 message("-- Object files under test are assumed to be under: ${UNIT_UNDER_TEST_OBJECT_DIR}")
 
