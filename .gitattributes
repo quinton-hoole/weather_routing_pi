@@ -99,3 +99,6 @@ CMakeLists.*   	text
 .gitattributes export-ignore
 .gitignore     export-ignore
 .gitkeep       export-ignore
+
+# Keep this file's bytes exactly (it mixes CRLF and bare CR line endings).
+"data/polars/Not Polar/OE36+.txt" -text
