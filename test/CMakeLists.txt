@@ -46,6 +46,7 @@ set(MOCK_SRC
     mock_plugin_api.cpp
     mock_plugin_impl.c # For functions with "C" linkage
     mock_plugin_impl.cpp # For functions with C++ linkage.
+    mock_plugin_objects.cpp # PlugIn_Waypoint, PlugIn_Route etc. members
 )
 
 set(PLUGIN_SRC
@@ -93,6 +94,10 @@ set(SRC
     ConfigurationXml_tests.cpp
     ConstraintChecker_land_tests.cpp
     ConstraintChecker_tests.cpp
+    e2e_climatology_tests.cpp
+    e2e_gshhs_tests.cpp
+    e2e/climatology.cpp
+    e2e/gshhs.cpp
     georef_tests.cpp
     IsoRoute_tests.cpp
     Polar_tests.cpp
@@ -210,3 +215,97 @@ add_custom_target(coverage
 add_custom_command(TARGET coverage
     COMMAND gcov -n -s ${CMAKE_SOURCE_DIR}/src -r ${UNIT_UNDER_TEST_OBJECT_DIR}/*.o 
 )
+# End-to-end routing runner: computes a scenario (test/e2e/scenarios/<name>)
+# with the plugin's routing code and prints outcome, route quality and cost
+# as JSON. See test/e2e/README.md.
+# grib_pi's GRIB reader, vendored from OpenCPN (see e2e/grib_pi/VENDORED.md).
+set(E2E_GRIB_SRC
+    e2e/grib_pi/grib_reader.cpp
+    e2e/grib_pi/grib_record.cpp
+    e2e/grib_pi/grib_v1_record.cpp
+    e2e/grib_pi/grib_v2_record.cpp
+    e2e/grib_timeline.cpp
+    e2e/climatology.cpp
+    e2e/gshhs.cpp
+)
+add_executable(weather_routing_e2e e2e/weather_routing_e2e.cpp ${E2E_GRIB_SRC})
+# Reading climatology data loops over ~50 million bytes; unoptimised (Debug)
+# that takes ~15 s per scenario.
+if(NOT MSVC)
+  set_source_files_properties(e2e/climatology.cpp PROPERTIES
+      COMPILE_OPTIONS "-O2")
+endif()
+target_link_libraries(weather_routing_e2e PRIVATE ${HEADLESS_LIB})
+target_include_directories(weather_routing_e2e PRIVATE ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/e2e)
+set_target_properties(weather_routing_e2e PROPERTIES
+    BUILD_RPATH "../lib"
+    INSTALL_RPATH "../lib"
+)
+
+# Smoke tests of the runner itself; the full scenario suite and baseline
+# comparison are run separately.
+set(E2E_SCENARIOS ${CMAKE_CURRENT_LIST_DIR}/e2e/scenarios)
+
+# Scenarios that route beyond their GRIB use climatology_pi's data, and
+# scenarios that detect land an OpenCPN GSHHG coastline file. The
+# e2e.fetch-climatology and e2e.fetch-gshhs tests download them (pinned and
+# checksummed) on first use. With WR_E2E_FETCH_DATA off, scenarios needing
+# them are skipped unless the data is already in place.
+option(WR_E2E_FETCH_DATA "Download climatology and GSHHG data for e2e tests"
+    ON)
+set(WR_E2E_CLIMATOLOGY_DIR ${CMAKE_BINARY_DIR}/e2e-climatology CACHE PATH
+    "climatology_pi data directory for the e2e scenarios")
+set(WR_E2E_GSHHS_DIR ${CMAKE_BINARY_DIR}/e2e-gshhs CACHE PATH
+    "Directory of the GSHHG coastline file for the e2e scenarios")
+set(WR_E2E_GSHHS_QUALITY h CACHE STRING
+    "GSHHG coastline resolution for the e2e scenarios: c, l, i, h or f")
+set(E2E_GSHHS_FILE ${WR_E2E_GSHHS_DIR}/poly-${WR_E2E_GSHHS_QUALITY}-1.dat)
+if(WR_E2E_FETCH_DATA)
+  add_test(NAME e2e.fetch-climatology
+      COMMAND ${CMAKE_COMMAND} -DDEST=${WR_E2E_CLIMATOLOGY_DIR}
+          -P ${CMAKE_CURRENT_LIST_DIR}/e2e/fetch_climatology.cmake)
+  set_tests_properties(e2e.fetch-climatology PROPERTIES
+      FIXTURES_SETUP e2e_climatology)
+  add_test(NAME e2e.fetch-gshhs
+      COMMAND ${CMAKE_COMMAND} -DDEST=${WR_E2E_GSHHS_DIR}
+          -DQUALITY=${WR_E2E_GSHHS_QUALITY}
+          -P ${CMAKE_CURRENT_LIST_DIR}/e2e/fetch_gshhs.cmake)
+  set_tests_properties(e2e.fetch-gshhs PROPERTIES FIXTURES_SETUP e2e_gshhs)
+endif()
+
+# add_e2e_scenario(<name> <pass-regex> [CLIMATOLOGY] [LAND]): runs
+# scenarios/<name>, passing if its JSON result matches <pass-regex>.
+function(add_e2e_scenario name regex)
+  cmake_parse_arguments(ARG "CLIMATOLOGY;LAND" "" "" ${ARGN})
+  set(args)
+  set(fixtures)
+  if(ARG_CLIMATOLOGY)
+    list(APPEND args --climatology ${WR_E2E_CLIMATOLOGY_DIR})
+    list(APPEND fixtures e2e_climatology)
+  endif()
+  if(ARG_LAND)
+    list(APPEND args --gshhs ${E2E_GSHHS_FILE})
+    list(APPEND fixtures e2e_gshhs)
+  endif()
+  add_test(NAME e2e.${name}
+      COMMAND weather_routing_e2e ${args} ${E2E_SCENARIOS}/${name})
+  set_tests_properties(e2e.${name} PROPERTIES
+      PASS_REGULAR_EXPRESSION "${regex}"
+      SKIP_REGULAR_EXPRESSION "weather_routing_e2e: skipped")
+  if(fixtures)
+    set_tests_properties(e2e.${name} PROPERTIES FIXTURES_REQUIRED "${fixtures}")
+  endif()
+endfunction()
+
+add_e2e_scenario(synthetic-reach "\"reached\": true")
+add_e2e_scenario(synthetic-no-progress "\"no_progress\": true")
+add_e2e_scenario(niue-vavau-2026-09-14
+    "\"reached\": true.*\"land_crossings\": 0," LAND)
+add_e2e_scenario(synthetic-around-oahu
+    "\"reached\": true.*\"land_crossings\": 0," LAND)
+add_e2e_scenario(niue-vavau-grib-ends "Isochrone exceeds GRIB data range")
+add_e2e_scenario(niue-vavau-grib-then-climatology "\"reached\": true"
+    CLIMATOLOGY)
+add_e2e_scenario(santa-cruz-kaneohe-2026-09-23 "\"reached\": true"
+    CLIMATOLOGY)

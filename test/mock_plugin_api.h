@@ -30,6 +30,11 @@
 void ClearNMEASentences();
 const std::vector<wxString>& GetNMEASentences();
 
+// Sets the directory GetpPrivateApplicationDataLocation() returns (by default
+// it returns null). The plugin keeps its files (e.g. polar cross-over
+// contours) under <dir>/plugins/weather_routing.
+void SetMockPrivateApplicationDataLocation(const wxString& dir);
+
 // Base mock plugin class implementing all virtual functions with empty
 // implementations
 class mock_plugin_base : public opencpn_plugin_118 {

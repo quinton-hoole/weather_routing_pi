@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<OpenCPNWeatherRoutingBoat version="1.15" creator="Opencpn Weather Routing plugin">
+    <Polar FileName="../../polars/Santacruz_50.pol" CrossOverPercentage="0" />
+</OpenCPNWeatherRoutingBoat>
