@@ -7,7 +7,9 @@ mock OpenCPN plugin API). It reports, as JSON:
 - **outcome**: whether the destination was reached, and the same *State* text
   the plugin shows (e.g. why no route was found);
 - **route** quality: passage time, distance sailed, great-circle distance,
-  average speed and wind, tacks, jibes, upwind percentage, comfort;
+  average speed and wind, tacks, jibes, upwind percentage, comfort, and (with
+  land detection) the number of route legs that cross land, which should be
+  0;
 - **cost**: propagation steps, isochrones, routes, positions (deterministic
   work counters), plus wall-clock time and peak memory.
 
@@ -21,8 +23,8 @@ build/test/weather_routing_e2e test/e2e/scenarios/synthetic-reach
 
 Options: `--out result.json` (default: stdout), `--max-steps N`,
 `--max-seconds S` (stop early; reported as `"limit_hit": true`),
-`--climatology DIR` (climatology data, see below), `--verbose` (show the
-routing code's debug log).
+`--climatology DIR` (climatology data, see below), `--gshhs FILE` (coastline
+data, see below), `--verbose` (show the routing code's debug log).
 
 `ctest` runs the runner on every scenario as smoke tests.
 
@@ -50,6 +52,8 @@ element naming the weather source:
 - `Climatology="1"`: climatology_pi's monthly wind atlas and surface current
   data, used where there is no GRIB data (e.g. beyond the end of a forecast)
   if the configuration's `ClimatologyType` allows it.
+- `Land="gshhs"`: detect land (for configurations with `DetectLand="1"`) with
+  an OpenCPN GSHHG coastline file. Without it the whole world is sea.
 
 ### Climatology data
 
@@ -63,8 +67,8 @@ ctest test downloads it on first use into `build/e2e-climatology`, pinned to
 one climatology_pi commit and checked by SHA-256 (see
 `fetch_climatology.cmake`), so results don't change when climatology_pi
 updates its data. CMake options: `WR_E2E_CLIMATOLOGY_DIR` (where the data
-is) and `WR_E2E_FETCH_CLIMATOLOGY` (`OFF`: don't download). To run the
-runner by hand:
+is) and `WR_E2E_FETCH_DATA` (`OFF`: don't download this or the coastline
+data). To run the runner by hand:
 
 ```sh
 cmake -DDEST=build/e2e-climatology -P test/e2e/fetch_climatology.cmake
@@ -78,8 +82,24 @@ installed with OpenCPN, works but may give different routes.
 
 ### Land
 
-There is no land data yet: the runner treats the whole world as sea, and
-reports `"land": "none"` in the result.
+`gshhs.cpp` answers the plugin's land-crossing queries
+(`PlugIn_GSHHS_CrossesLand`) from an OpenCPN GSHHG coastline file
+(`poly-<c|l|i|h|f>-1.dat`), with OpenCPN's own crossing test, ported from its
+`gshhs.cpp`. OpenCPN uses the best resolution installed; the runner uses the
+file it is given, and reports it as `"land"` in the result.
+
+The `e2e.fetch-gshhs` ctest test downloads GSHHG v2.3.7 (the version
+OpenCPN's chart downloader offers, checked by SHA-256) into
+`build/e2e-gshhs`. `WR_E2E_GSHHS_QUALITY` chooses the resolution: `h` (high,
+9 MB download) by default; `f` (full, 40 MB) is the best OpenCPN can use, and
+what OpenCPN uses where it is installed. Different resolutions can give different routes
+near land. Without the file, scenarios with `Land="gshhs"` are skipped.
+
+```sh
+cmake -DDEST=build/e2e-gshhs -DQUALITY=h -P test/e2e/fetch_gshhs.cmake
+build/test/weather_routing_e2e --gshhs build/e2e-gshhs/poly-h-1.dat \
+    test/e2e/scenarios/synthetic-around-oahu
+```
 
 ### Making scenario GRIB files
 

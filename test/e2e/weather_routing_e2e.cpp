@@ -20,8 +20,8 @@
 // computation cost as JSON.
 //
 //   weather_routing_e2e [--out result.json] [--max-steps N]
-//                       [--max-seconds S] [--climatology DIR] [--verbose]
-//                       <scenario-dir>
+//                       [--max-seconds S] [--climatology DIR]
+//                       [--gshhs poly-X-1.dat] [--verbose] <scenario-dir>
 //
 // A scenario directory contains scenario.xml: a WeatherRoutingConfiguration
 // file (the plugin's format) with the <Position>s used and exactly one
@@ -30,7 +30,8 @@
 //   <Scenario Name="..." Description="..."
 //             Grib="forecast.grb2[;more.grb2]"
 //             SyntheticWind="dir_deg speed_kn"
-//             Climatology="1" />
+//             Climatology="1"
+//             Land="gshhs" />
 //
 // Grib files are read and served as grib_pi serves them to the plugin;
 // outside their time range there is no GRIB data, as with grib_pi, so routing
@@ -39,6 +40,9 @@
 // Climatology="1" supplies climatology_pi's wind atlas and current data, read
 // from --climatology DIR (default: $WEATHER_ROUTING_E2E_CLIMATOLOGY). Without
 // a data directory such a scenario is skipped (exit status 77).
+// Land="gshhs" detects land with an OpenCPN GSHHG coastline file, given by
+// --gshhs FILE (default: $WEATHER_ROUTING_E2E_GSHHS); skipped without one.
+// Otherwise the whole world is sea.
 //
 // Relative file names (Boat=, polar FileName=) are resolved against the
 // scenario directory. Exit status: 0 if the scenario ran (whether or not a
@@ -72,6 +76,7 @@
 #include "Utilities.h"
 #include "climatology.h"
 #include "georef.h"
+#include "gshhs.h"
 #include "mock_gshhs.h"
 #include "mock_plugin_api.h"
 #include "grib_timeline.h"
@@ -184,7 +189,8 @@ wxString StateText(E2ERouteMap& map) {
 int Usage(const char* argv0) {
   fprintf(stderr,
           "usage: %s [--out result.json] [--max-steps N] [--max-seconds S] "
-          "[--climatology DIR] [--verbose] <scenario-dir>\n",
+          "[--climatology DIR] [--gshhs poly-X-1.dat] [--verbose] "
+          "<scenario-dir>\n",
           argv0);
   return 2;
 }
@@ -213,6 +219,8 @@ int main(int argc, char** argv) {
   bool verbose = false;
   wxString climatology_dir;
   wxGetEnv("WEATHER_ROUTING_E2E_CLIMATOLOGY", &climatology_dir);
+  wxString gshhs_file;
+  wxGetEnv("WEATHER_ROUTING_E2E_GSHHS", &gshhs_file);
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--out") && i + 1 < argc)
       out_path = argv[++i];
@@ -222,6 +230,8 @@ int main(int argc, char** argv) {
       max_seconds = atof(argv[++i]);
     else if (!strcmp(argv[i], "--climatology") && i + 1 < argc)
       climatology_dir = argv[++i];
+    else if (!strcmp(argv[i], "--gshhs") && i + 1 < argc)
+      gshhs_file = argv[++i];
     else if (!strcmp(argv[i], "--verbose"))
       verbose = true;
     else if (argv[i][0] == '-')
@@ -263,6 +273,7 @@ int main(int argc, char** argv) {
   bool have_weather = false;
   bool use_climatology = false;
   const char* climatology_model = "none";
+  bool use_gshhs = false;
   std::vector<wxString> grib_files;
   RouteMapConfiguration configuration;
   RouteMap::Positions.clear();
@@ -306,6 +317,11 @@ int main(int argc, char** argv) {
         climatology_model = "climatology_pi";
         have_weather = true;
       }
+      if (const char* land = e->Attribute("Land")) {
+        if (strcmp(land, "gshhs"))
+          return Fail(scenario_file + ": Land must be \"gshhs\"");
+        use_gshhs = true;
+      }
     }
   }
   if (!have_configuration)
@@ -328,12 +344,25 @@ int main(int argc, char** argv) {
   } remove_work_dir{work_dir};
   SetMockPrivateApplicationDataLocation(work_dir);
 
-  // No land data yet: treat the whole world as sea (the unit-test mock's
-  // default is the opposite: everything is land).
-  g_mock_gshhs_crosses_land = [](double, double, double, double) {
-    return false;
-  };
-  const char* land_model = "none";
+  // Without land data the whole world is sea (the unit-test mock's default
+  // is the opposite: everything is land).
+  wxString land_model = "none";
+  if (use_gshhs) {
+    if (gshhs_file.IsEmpty() || !wxFileExists(gshhs_file)) {
+      fprintf(stderr,
+              "weather_routing_e2e: skipped %s: it needs a GSHHG coastline "
+              "file; give --gshhs FILE or set WEATHER_ROUTING_E2E_GSHHS\n",
+              name.ToStdString().c_str());
+      return 77;
+    }
+    wxString gshhs_error;
+    if (!e2e_gshhs::Open(gshhs_file, gshhs_error)) return Fail(gshhs_error);
+    g_mock_gshhs_crosses_land = e2e_gshhs::CrossesLand;
+    land_model = "gshhs " + wxFileName(gshhs_file).GetFullName();
+  } else
+    g_mock_gshhs_crosses_land = [](double, double, double, double) {
+      return false;
+    };
   wxString boat_copy = work_dir + wxFileName::GetPathSeparator() +
                        wxFileName(configuration.boatFileName).GetFullName();
   if (!wxCopyFile(configuration.boatFileName, boat_copy))
@@ -416,9 +445,20 @@ int main(int argc, char** argv) {
   double great_circle_nm =
       DistGreatCircle(c.StartLat, c.StartLon, c.EndLat, c.EndLon);
   double closest_nm = NAN;
-  if (Position* last = map.GetLastDestination())
+  // Legs of the route (between isochrone positions) that cross land: should
+  // be 0 when land is detected.
+  double land_crossings = NAN;
+  if (Position* last = map.GetLastDestination()) {
     closest_nm =
         DistGreatCircle(last->lat, last->lon, c.EndLat, c.EndLon);
+    if (use_gshhs) {
+      land_crossings = 0;
+      for (Position* p = last; p->parent; p = p->parent)
+        if (e2e_gshhs::CrossesLand(p->parent->lat, p->parent->lon, p->lat,
+                                   p->lon))
+          land_crossings++;
+    }
+  }
 
   std::string json = "{\n";
   json += "  \"scenario\": " + JsonString(name) + ",\n";
@@ -451,6 +491,7 @@ int main(int argc, char** argv) {
           JsonNumber(map.RouteInfo(RouteMapOverlay::DISTANCE)) + ",\n";
   json += "    \"great_circle_nm\": " + JsonNumber(great_circle_nm) + ",\n";
   json += "    \"closest_approach_nm\": " + JsonNumber(closest_nm) + ",\n";
+  json += "    \"land_crossings\": " + JsonNumber(land_crossings) + ",\n";
   json += "    \"avg_speed_kn\": " +
           JsonNumber(map.RouteInfo(RouteMapOverlay::AVGSPEED)) + ",\n";
   json += "    \"avg_wind_kn\": " +
