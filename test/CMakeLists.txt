@@ -46,6 +46,7 @@ set(MOCK_SRC
     mock_plugin_api.cpp
     mock_plugin_impl.c # For functions with "C" linkage
     mock_plugin_impl.cpp # For functions with C++ linkage.
+    mock_plugin_objects.cpp # PlugIn_Waypoint, PlugIn_Route etc. members
 )
 
 set(PLUGIN_SRC
@@ -210,3 +211,25 @@ add_custom_target(coverage
 add_custom_command(TARGET coverage
     COMMAND gcov -n -s ${CMAKE_SOURCE_DIR}/src -r ${UNIT_UNDER_TEST_OBJECT_DIR}/*.o 
 )
+# End-to-end routing runner: computes a scenario (test/e2e/scenarios/<name>)
+# with the plugin's routing code and prints outcome, route quality and cost
+# as JSON. See test/e2e/README.md.
+add_executable(weather_routing_e2e e2e/weather_routing_e2e.cpp)
+target_link_libraries(weather_routing_e2e PRIVATE ${HEADLESS_LIB})
+target_include_directories(weather_routing_e2e PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+set_target_properties(weather_routing_e2e PROPERTIES
+    BUILD_RPATH "../lib"
+    INSTALL_RPATH "../lib"
+)
+
+# Smoke tests of the runner itself; the full scenario suite and baseline
+# comparison are run separately.
+set(E2E_SCENARIOS ${CMAKE_CURRENT_LIST_DIR}/e2e/scenarios)
+add_test(NAME e2e.synthetic-reach
+    COMMAND weather_routing_e2e ${E2E_SCENARIOS}/synthetic-reach)
+set_tests_properties(e2e.synthetic-reach PROPERTIES
+    PASS_REGULAR_EXPRESSION "\"reached\": true")
+add_test(NAME e2e.synthetic-no-progress
+    COMMAND weather_routing_e2e ${E2E_SCENARIOS}/synthetic-no-progress)
+set_tests_properties(e2e.synthetic-no-progress PROPERTIES
+    PASS_REGULAR_EXPRESSION "\"no_progress\": true")

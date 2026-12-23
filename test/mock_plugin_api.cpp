@@ -107,7 +107,18 @@ DECL_EXP wxFont *FindOrCreateFont_PlugIn(int point_size, wxFontFamily family,
 
 // Plugin API mock implementations
 
-wxString *GetpPrivateApplicationDataLocation(void) { return nullptr; }
+// OpenCPN's private data directory, under which the plugin keeps its files
+// (weather_routing_pi::StandardPath()). Null unless a test or tool sets it.
+static wxString *s_private_data_location = nullptr;
+
+void SetMockPrivateApplicationDataLocation(const wxString &dir) {
+  delete s_private_data_location;
+  s_private_data_location = dir.IsEmpty() ? nullptr : new wxString(dir);
+}
+
+wxString *GetpPrivateApplicationDataLocation(void) {
+  return s_private_data_location;
+}
 
 class ObservableListener {
 public:
