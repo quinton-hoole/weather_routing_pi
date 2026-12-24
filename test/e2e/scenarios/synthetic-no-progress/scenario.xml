@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<OpenCPNWeatherRoutingConfiguration version="1.15" creator="weather_routing_e2e">
+    <Scenario Name="synthetic-no-progress"
+              Description="Dead upwind in a constant 12 kn northerly with a 10 kn apparent wind limit: no heading closes on the destination, so the route must give up after MaxNoProgressHours."
+              SyntheticWind="0 12" />
+    <Position Name="Start" Latitude="10.000000" Longitude="-30.000000" />
+    <Position Name="Upwind" Latitude="11.000000" Longitude="-30.000000" />
+    <Configuration Start="Start" StartDate="2026-01-01" StartTime="12:00:00" End="Upwind" dt="3600" Boat="boat.xml" UseGrib="0" ClimatologyType="5" DetectLand="0" Currents="0" MaxDivertedCourse="180" MaxApparentWindKnots="10" MaxNoProgressHours="12" ByDegrees="10" />
+</OpenCPNWeatherRoutingConfiguration>

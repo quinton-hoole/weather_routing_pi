@@ -21,6 +21,7 @@ cmake -S "$src" -B "$build_dir" \
     -DOCPN_BUILD_TEST=ON \
     -DCMAKE_BUILD_TYPE=Debug \
     "$@"
-cmake --build "$build_dir" --target weather_routing_pi_tests -j "$jobs"
+cmake --build "$build_dir" --target weather_routing_pi_tests weather_routing_e2e \
+    -j "$jobs"
 ctest --test-dir "$build_dir" --output-on-failure --timeout 300 \
     --output-junit "$build_dir/ctest-results.xml"
