@@ -35,6 +35,12 @@ OpenCPN's plugin API, grib_pi (GRIB record sets), climatology_pi
 
 ## Must
 
+- **C++ Core Guidelines** take precedence over other recommendations with
+  respect to coding style, code design, and architecture.
+  This applies to both new code and refactored code. Whenever C++ Core
+  Guidelines are not followed, full justification must be provided in both
+  the PR description and brief inline code comments.  C++ Core Guidelines
+  are available at https://github.com/isocpp/cppcoreguidelines .     
 - **Dependencies point inwards**: presentation → routing core → helpers.
   The routing core must not include dialog headers or call UI code.
 - **Routing logic stays testable without OpenCPN**: it compiles into the
