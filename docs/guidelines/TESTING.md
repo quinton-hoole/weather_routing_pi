@@ -39,7 +39,18 @@ What tests we write, how they run, and how test data is handled.
   that (e.g. reached, and no land crossings).
 - Route quality and computation cost are compared against baselines;
   changes beyond tolerance are explained in the PR as a regression or an
-  improvement. <!-- EDIT: tolerances once baselines exist. -->
+  improvement. Once baselines have been established, any regression in
+  excess of 2% in terms of computation cost should be flagged as a probably
+  meaningful regression. Any major regression in terms of route quality
+  (for increase in example elapsed time, increase in total distance, or
+  failure to reach equal distance from destination) of more than 2% should
+  be flagged as a probably significant regression.  The 2% leeway is to
+  cater for minor rounding errors, edge conditions etc. If this 2% leeway
+  is to be overridden for a specific PR, that must be mentioned in the
+  PR description.  For example, a bug fix which improves route quality
+  at the expense of computation time should be flagged as such in the PR
+  description.  Similarly for fixes to bugs responsible for incorrect/non-optimal routing at
+  the expense of elapsed time or computation time. 
 - Timing is compared locally (it is too noisy on CI); CI compares
   deterministic work counters (steps, positions).
 
