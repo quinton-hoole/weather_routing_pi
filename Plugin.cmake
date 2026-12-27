@@ -150,6 +150,28 @@ macro(late_init)
   target_include_directories(
     ${PACKAGE_NAME} PUBLIC ${PROJECT_SOURCE_DIR}/include
   )
+  # GCC marks some symbols (e.g. static variables in inline functions)
+  # STB_GNU_UNIQUE, and glibc never unloads a library that has one. OpenCPN
+  # then keeps running the old plugin code after a new version is installed,
+  # until it is restarted. -fno-gnu-unique lets the plugin be unloaded. It
+  # must also apply to the opencpn-libs libraries linked into the plugin,
+  # which add_plugin_libraries() adds after this, hence add_compile_options.
+  if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-gnu-unique>)
+    target_compile_options(
+      ${PACKAGE_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-gnu-unique>
+    )
+    if (CMAKE_READELF)
+      add_custom_command(
+        TARGET ${PACKAGE_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -DREADELF=${CMAKE_READELF}
+                -DLIBRARY=$<TARGET_FILE:${PACKAGE_NAME}>
+                -P ${PROJECT_SOURCE_DIR}/cmake/CheckNoGnuUnique.cmake
+        COMMENT "Checking that OpenCPN can unload the plugin"
+        VERBATIM
+      )
+    endif ()
+  endif ()
 endmacro ()
 
 macro(add_plugin_libraries)
