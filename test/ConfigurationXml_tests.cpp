@@ -150,3 +150,54 @@ TEST(ConfigurationXmlTest, MissingBoatFileGivesEmptyName) {
   ReadRouteMapConfiguration(e.get(), c, kTestData);
   EXPECT_EQ(c.boatFileName, "");
 }
+
+// The settings the configuration dialog enters with integer spin controls
+// (angles, latitude, wind limits, times in seconds) are saved as integers;
+// those it enters with fractional ones (swell, motor speeds, safety margin
+// from land) keep their fractions.
+TEST(ConfigurationXmlTest, IntegerSettingsAreSavedAsIntegers) {
+  // A fraction (which the dialog can't enter) is not saved.
+  RouteMapConfiguration in;
+  in.DeltaTime = 1800.25;
+  in.MaxDivertedCourse = 90.25;
+  in.MaxCourseAngle = 170.25;
+  in.MaxSearchAngle = 120.25;
+  in.MaxTrueWindKnots = 35.25;
+  in.MaxApparentWindKnots = 25.25;
+  in.MaxLatitude = 55.25;
+  in.MaxNoProgressHours = 36.25;
+  in.TackingTime = 20.25;
+  in.JibingTime = 10.25;
+  in.SailPlanChangeTime = 30.25;
+  in.WindVSCurrent = 1.25;
+
+  std::unique_ptr<TiXmlElement> e(WriteRouteMapConfiguration(in));
+  EXPECT_STREQ(e->Attribute("dt"), "1800");
+  EXPECT_STREQ(e->Attribute("MaxDivertedCourse"), "90");
+  EXPECT_STREQ(e->Attribute("MaxCourseAngle"), "170");
+  EXPECT_STREQ(e->Attribute("MaxSearchAngle"), "120");
+  EXPECT_STREQ(e->Attribute("MaxTrueWindKnots"), "35");
+  EXPECT_STREQ(e->Attribute("MaxApparentWindKnots"), "25");
+  EXPECT_STREQ(e->Attribute("MaxLatitude"), "55");
+  EXPECT_STREQ(e->Attribute("MaxNoProgressHours"), "36");
+  EXPECT_STREQ(e->Attribute("TackingTime"), "20");
+  EXPECT_STREQ(e->Attribute("JibingTime"), "10");
+  EXPECT_STREQ(e->Attribute("SailPlanChangeTime"), "30");
+  EXPECT_STREQ(e->Attribute("WindVSCurrent"), "1");
+}
+
+TEST(ConfigurationXmlTest, FractionalSettingsKeepTheirFractions) {
+  RouteMapConfiguration in;
+  in.MaxSwellMeters = 2.5;
+  in.SafetyMarginLand = 0.3;
+  in.MotorSpeedThreshold = 2.5;
+  in.MotorSpeed = 6.5;
+
+  std::unique_ptr<TiXmlElement> e(WriteRouteMapConfiguration(in));
+  RouteMapConfiguration out;
+  ReadRouteMapConfiguration(e.get(), out, "");
+  EXPECT_DOUBLE_EQ(out.MaxSwellMeters, 2.5);
+  EXPECT_DOUBLE_EQ(out.SafetyMarginLand, 0.3);
+  EXPECT_DOUBLE_EQ(out.MotorSpeedThreshold, 2.5);
+  EXPECT_DOUBLE_EQ(out.MotorSpeed, 6.5);
+}
