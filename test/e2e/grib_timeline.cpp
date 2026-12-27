@@ -28,8 +28,8 @@ namespace {
 
 // Which slot of a GribRecordSet a record goes in, as in GRIBFile::GRIBFile.
 // Sets polar_wind / polar_current when a record is a direction or speed.
-int RecordSetIndex(const GribRecord* rec, bool& polar_wind,
-                   bool& polar_current, bool& sig_wave, bool& sig_h) {
+int RecordSetIndex(const GribRecord* rec, bool& polar_wind, bool& polar_current,
+                   bool& sig_wave, bool& sig_h) {
   using namespace gribpi;
   auto isobaric = [&](int i300, int i500, int i700, int i850) {
     switch (rec->GetLevelValue()) {
@@ -116,8 +116,6 @@ int RecordSetIndex(const GribRecord* rec, bool& polar_wind,
   return -1;
 }
 
-unsigned int s_file_counter = 0;
-
 }  // namespace
 
 GribTimeline::GribTimeline() = default;
@@ -151,7 +149,8 @@ bool GribTimeline::Open(const std::vector<wxString>& files, wxString& error) {
   m_reader->CopyMissingWaveRecords();
   m_record_count = m_reader->GetTotalNumberOfGribRecords();
 
-  unsigned int id = ++s_file_counter;
+  // grib_pi numbers each file it opens; one timeline here opens one set.
+  const unsigned int id = ++m_file_counter;
   m_sets.clear();
   for (time_t t : m_reader->GetListDates()) {
     m_sets.push_back(std::make_unique<GribRecordSet>(id));
@@ -231,16 +230,18 @@ time_t GribTimeline::LastTime() const {
   return m_sets.empty() ? 0 : m_sets.back()->m_Reference_Time;
 }
 
-void GribTimeline::Free(GribRecordSet* set) { delete set; }
+void GribTimeline::RecordSetDeleter::operator()(GribRecordSet* set) const {
+  std::default_delete<GribRecordSet>()(set);
+}
 
-GribRecordSet* GribTimeline::RecordSetAt(time_t t) const {
+GribTimeline::RecordSetPtr GribTimeline::RecordSetAt(time_t t) const {
   using namespace gribpi;
   if (m_sets.empty()) return nullptr;
   const unsigned int id = m_sets.front()->m_ID;
   const wxDateTime time(t);
   const wxDateTime mintime(FirstTime());
 
-  auto* set = new GribRecordSet(id);
+  RecordSetPtr set(new GribRecordSet(id));
   for (int i = 0; i < Idx_COUNT; i++) {
     // Already filled by the 2D interpolation of its x component.
     if (set->m_GribRecordPtrArray[i]) continue;
@@ -277,7 +278,7 @@ GribRecordSet* GribTimeline::RecordSetAt(time_t t) const {
       GribRecord* GR1y = GRS1->m_GribRecordPtrArray[i + Idx_WIND_VY];
       GribRecord* GR2y = GRS2->m_GribRecordPtrArray[i + Idx_WIND_VY];
       if (GR1y && GR2y) {
-        GribRecord* Ry;
+        GribRecord* Ry = nullptr;
         set->SetUnRefGribRecord(
             i, GribRecord::Interpolated2DRecord(Ry, *GR1, *GR1y, *GR2, *GR2y,
                                                 interp_const));
@@ -290,7 +291,7 @@ GribRecordSet* GribTimeline::RecordSetAt(time_t t) const {
       GribRecord* GR1y = GRS1->m_GribRecordPtrArray[Idx_SEACURRENT_VY];
       GribRecord* GR2y = GRS2->m_GribRecordPtrArray[Idx_SEACURRENT_VY];
       if (GR1y && GR2y) {
-        GribRecord* Ry;
+        GribRecord* Ry = nullptr;
         set->SetUnRefGribRecord(
             i, GribRecord::Interpolated2DRecord(Ry, *GR1, *GR1y, *GR2, *GR2y,
                                                 interp_const));

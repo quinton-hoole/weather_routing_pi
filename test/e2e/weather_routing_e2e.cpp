@@ -44,6 +44,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <ctime>
 #include <string>
 #include <utility>
@@ -346,8 +347,9 @@ int main(int argc, char** argv) {
   // GribRecordSet and GribRecord classes, which must have the same layout.
   if (sizeof(::GribRecord) != GribTimeline::GribRecordSize() ||
       sizeof(::GribRecordSet) != GribTimeline::GribRecordSetSize())
-    return Fail("the plugin's GribRecord/GribRecordSet layout differs from "
-                "grib_pi's");
+    return Fail(
+        "the plugin's GribRecord/GribRecordSet layout differs from "
+        "grib_pi's");
   GribTimeline grib;
   if (!grib_files.empty() && !grib.Open(grib_files, error))
     return Fail("GRIB: " + error);
@@ -374,10 +376,14 @@ int main(int argc, char** argv) {
     // outside the GRIB data (then routing falls back to climatology, if
     // allowed). SetNewGrib() copies the records it uses.
     if (map.NeedsGrib()) {
-      if (gribpi::GribRecordSet* set =
+      if (GribTimeline::RecordSetPtr set =
               grib.RecordSetAt(map.NewTime().GetTicks())) {
-        map.SetNewGrib(reinterpret_cast<::GribRecordSet*>(set));
-        GribTimeline::Free(set);
+        // grib_pi hands the plugin its own GribRecordSet through a message;
+        // the plugin reads it as its copy of the class. The two have the
+        // same layout (checked above), so this cast is what OpenCPN does
+        // in effect (deviation from C++ Core Guidelines Type.1).
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        map.SetNewGrib(reinterpret_cast<::GribRecordSet*>(set.get()));
       }
       map.RequestedGrib();
     }
@@ -408,13 +414,17 @@ int main(int argc, char** argv) {
   json += "  \"scenario\": " + JsonString(name) + ",\n";
   json += "  \"description\": " + JsonString(description) + ",\n";
   json += "  \"weather\": {\n";
-  json += "    \"grib_files\": " + JsonNumber(grib_files.size()) + ",\n";
-  json += "    \"grib_records\": " + JsonNumber(grib.RecordCount()) + ",\n";
+  json += "    \"grib_files\": " +
+          JsonInteger(static_cast<long>(grib_files.size())) + ",\n";
+  json += "    \"grib_records\": " +
+          JsonInteger(static_cast<long>(grib.RecordCount())) + ",\n";
   json += "    \"grib_first_time\": " +
-          JsonTime(grib_files.empty() ? wxDateTime() : wxDateTime(grib.FirstTime())) +
+          JsonTime(grib_files.empty() ? wxDateTime()
+                                      : wxDateTime(grib.FirstTime())) +
           ",\n";
   json += "    \"grib_last_time\": " +
-          JsonTime(grib_files.empty() ? wxDateTime() : wxDateTime(grib.LastTime())) +
+          JsonTime(grib_files.empty() ? wxDateTime()
+                                      : wxDateTime(grib.LastTime())) +
           ",\n";
   json += "    \"land\": " + JsonString(land_model) + "\n";
   json += "  },\n";

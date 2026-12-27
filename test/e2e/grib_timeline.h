@@ -38,17 +38,26 @@ class GribRecordSet;
 class GribTimeline {
 public:
   GribTimeline();
+  GribTimeline(const GribTimeline&) = delete;
+  GribTimeline& operator=(const GribTimeline&) = delete;
+  GribTimeline(GribTimeline&&) = delete;
+  GribTimeline& operator=(GribTimeline&&) = delete;
   ~GribTimeline();
 
   /** Reads @p files. Returns false and sets @p error on failure. */
   bool Open(const std::vector<wxString>& files, wxString& error);
 
   /**
-   * The record set for @p time, interpolated as grib_pi does, or null if
-   * @p time is outside the data. The caller owns it; free it with Free().
+   * The record set for @p time, interpolated as grib_pi does. Outside the
+   * data's time range the set holds no records (null only if no file is
+   * open).
    */
-  gribpi::GribRecordSet* RecordSetAt(time_t time) const;
-  static void Free(gribpi::GribRecordSet* set);
+  // Deletes in grib_timeline.cpp, where grib_pi's GribRecordSet is complete.
+  struct RecordSetDeleter {
+    void operator()(gribpi::GribRecordSet* set) const;
+  };
+  using RecordSetPtr = std::unique_ptr<gribpi::GribRecordSet, RecordSetDeleter>;
+  RecordSetPtr RecordSetAt(time_t time) const;
 
   time_t FirstTime() const;
   time_t LastTime() const;
@@ -62,6 +71,7 @@ private:
   std::unique_ptr<gribpi::GribReader> m_reader;
   std::vector<std::unique_ptr<gribpi::GribRecordSet>> m_sets;
   size_t m_record_count = 0;
+  unsigned int m_file_counter = 0;
 };
 
 #endif
