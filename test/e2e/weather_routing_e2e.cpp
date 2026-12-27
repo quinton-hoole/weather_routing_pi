@@ -369,6 +369,7 @@ int main(int argc, char** argv) {
   // Without land data the whole world is sea (the unit-test mock's default
   // is the opposite: everything is land).
   wxString land_model = "none";
+  e2e_gshhs::GshhsPolyReader land;
   if (use_gshhs) {
     if (gshhs_file.IsEmpty() || !wxFileExists(gshhs_file)) {
       fprintf(stderr,
@@ -378,8 +379,11 @@ int main(int argc, char** argv) {
       return 77;
     }
     wxString gshhs_error;
-    if (!e2e_gshhs::Open(gshhs_file, gshhs_error)) return Fail(gshhs_error);
-    g_mock_gshhs_crosses_land = e2e_gshhs::CrossesLand;
+    if (!land.Open(gshhs_file, gshhs_error)) return Fail(gshhs_error);
+    g_mock_gshhs_crosses_land = [&land](double lat1, double lon1, double lat2,
+                                        double lon2) {
+      return land.CrossesLand(lat1, lon1, lat2, lon2);
+    };
     land_model = "gshhs " + wxFileName(gshhs_file).GetFullName();
   } else
     g_mock_gshhs_crosses_land = [](double, double, double, double) {
@@ -476,13 +480,11 @@ int main(int argc, char** argv) {
   // be 0 when land is detected.
   double land_crossings = NAN;
   if (Position* last = map.GetLastDestination()) {
-    closest_nm =
-        DistGreatCircle(last->lat, last->lon, c.EndLat, c.EndLon);
+    closest_nm = DistGreatCircle(last->lat, last->lon, c.EndLat, c.EndLon);
     if (use_gshhs) {
       land_crossings = 0;
       for (Position* p = last; p->parent; p = p->parent)
-        if (e2e_gshhs::CrossesLand(p->parent->lat, p->parent->lon, p->lat,
-                                   p->lon))
+        if (land.CrossesLand(p->parent->lat, p->parent->lon, p->lat, p->lon))
           land_crossings++;
     }
   }

@@ -19,6 +19,7 @@
 
 #include "gshhs.h"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -28,8 +29,9 @@
 namespace e2e_gshhs {
 namespace {
 
-const int GSSH_SUBM = 16;  // each 1 degree cell is divided into 16x16
+const int GSSH_SUBM = 16;         // each 1 degree cell is divided into 16x16
 const double GSHHS_SCL = 1.0e-6;  // micro-degrees to degrees
+const long kHeaderSize = static_cast<long>(12 * sizeof(int));  // file header
 
 struct Point {
   double x, y;
@@ -40,39 +42,37 @@ struct Line {
 typedef std::vector<Point> contour;
 typedef std::vector<contour> contour_list;
 
-struct PolygonFileHeader {
-  int version;
-  int pasx;  // cell size, degrees
-  int pasy;
-  int xmin, ymin, xmax, ymax;
-  int p1, p2, p3, p4, p5;
-};
+}  // namespace
 
 class GshhsPolyCell {
 public:
-  GshhsPolyCell(FILE* fpoly, int x0, int y0, const PolygonFileHeader& header)
-      : fpoly_(fpoly), x0cell_(x0), y0cell_(y0), header_(header) {
-    ReadPolygonFile();
+  // `pasx` and `pasy` are the file's cell size; `fpoly` must outlive the
+  // constructor (the cell reads all it needs from it there).
+  GshhsPolyCell(FILE* fpoly, int x0, int y0, int pasx, int pasy)
+      : fpoly_(fpoly), x0cell_(x0), y0cell_(y0) {
+    ReadPolygonFile(pasx, pasy);
   }
   contour_list& getPoly1() { return poly1_; }
 
-  // The cell's coastline segments, remapped into sub cells to reduce
-  // intersection testing.
-  std::unique_ptr<std::vector<Line>> high_res_map[GSSH_SUBM * GSSH_SUBM];
+  // The cell's coastline segments in sub cell `hash`, remapped to reduce
+  // intersection testing; null until computed.
+  std::unique_ptr<std::vector<Line>>& HighResMap(int hash) {
+    return high_res_map_.at(hash);
+  }
 
 private:
   void ReadPoly(contour_list& poly) {
     poly.clear();
-    int32_t num_contours;
+    int32_t num_contours = 0;
     if (fread(&num_contours, sizeof num_contours, 1, fpoly_) != 1) return;
     for (int c = 0; c < num_contours; c++) {
-      int32_t value;
+      int32_t value = 0;
       if (fread(&value, sizeof value, 1, fpoly_) != 1 ||  // hole flag
           fread(&value, sizeof value, 1, fpoly_) != 1)
         return;
       contour tmp;
       for (int v = 0; v < value; v++) {
-        double X, Y;
+        double X = 0, Y = 0;
         if (fread(&X, sizeof X, 1, fpoly_) != 1 ||
             fread(&Y, sizeof Y, 1, fpoly_) != 1)
           return;
@@ -82,28 +82,26 @@ private:
     }
   }
 
-  void ReadPolygonFile() {
+  void ReadPolygonFile(int pasx, int pasy) {
     // Only the first level (land) is used for crossing tests; OpenCPN also
     // reads lakes, islands in lakes, etc. (poly2..poly5).
-    int tab_data = (x0cell_ / header_.pasx) * (180 / header_.pasy) +
-                   (y0cell_ + 90) / header_.pasy;
-    fseek(fpoly_, sizeof(PolygonFileHeader) + tab_data * sizeof(int),
+    int tab_data = (x0cell_ / pasx) * (180 / pasy) + (y0cell_ + 90) / pasy;
+    fseek(fpoly_, kHeaderSize + static_cast<long>(tab_data * sizeof(int)),
           SEEK_SET);
-    int pos_data;
+    int pos_data = 0;
     if (fread(&pos_data, sizeof(int), 1, fpoly_) != 1) return;
     fseek(fpoly_, pos_data, SEEK_SET);
     ReadPoly(poly1_);
   }
 
-  FILE* fpoly_;
+  FILE* fpoly_;  // not owned
   int x0cell_, y0cell_;
-  const PolygonFileHeader& header_;
   contour_list poly1_;
+  std::array<std::unique_ptr<std::vector<Line>>, GSSH_SUBM * GSSH_SUBM>
+      high_res_map_;
 };
 
-FILE* g_fpoly = nullptr;
-PolygonFileHeader g_header;
-std::unique_ptr<GshhsPolyCell> g_cells[360][180];
+namespace {
 
 inline bool my_intersects(const Line& line1, const Line& line2) {
   double x1 = line1.p1.x, y1 = line1.p1.y, x2 = line1.p2.x, y2 = line1.p2.y;
@@ -117,11 +115,9 @@ inline bool my_intersects(const Line& line1, const Line& line2) {
   const double INTER_LIMIT = 1e-7;
   double denominator = ay * bx - ax * by;
   if (fabs(denominator) < 1e-10) {
-    if (fabs((y1 * ax - ay * x1) * bx - (y3 * bx - by * x3) * ax) >
-        INTER_LIMIT)
+    if (fabs((y1 * ax - ay * x1) * bx - (y3 * bx - by * x3) * ax) > INTER_LIMIT)
       return false;
-    if (fabs((x1 * ay - ax * y1) * by - (x3 * by - bx * y3) * ay) >
-        INTER_LIMIT)
+    if (fabs((x1 * ay - ax * y1) * by - (x3 * by - bx * y3) * ay) > INTER_LIMIT)
       return false;
     if (wxMax(x1, x2) < wxMin(x3, x4) - INTER_LIMIT ||
         wxMax(x3, x4) < wxMin(x1, x2) - INTER_LIMIT)
@@ -140,22 +136,23 @@ inline bool my_intersects(const Line& line1, const Line& line2) {
   return true;
 }
 
-// GshhsPolyReader::crossing1
-bool crossing1(double x1, double y1, double x2, double y2) {
-  int clonmin, clonmax, clatmax, clatmin;
-  clonmin = (int)floor(GSSH_SUBM * wxMin(x1, x2));
-  clonmax = (int)ceil(GSSH_SUBM * wxMax(x1, x2));
+}  // namespace
+
+bool GshhsPolyReader::crossing1(double x1, double y1, double x2, double y2) {
+  int clonmin = static_cast<int>(floor(GSSH_SUBM * wxMin(x1, x2)));
+  int clonmax = static_cast<int>(ceil(GSSH_SUBM * wxMax(x1, x2)));
 
   if (clonmin < 0) {
     clonmin += GSSH_SUBM * 360;
     clonmax += GSSH_SUBM * 360;
   }
   if (clonmax - clonmin > GSSH_SUBM * 180) {  // don't go the long way round
-    clonmin = (int)floor(GSSH_SUBM * wxMax(x1, x2)) - GSSH_SUBM * 360;
-    clonmax = (int)ceil(GSSH_SUBM * wxMin(x1, x2));
+    clonmin =
+        static_cast<int>(floor(GSSH_SUBM * wxMax(x1, x2))) - GSSH_SUBM * 360;
+    clonmax = static_cast<int>(ceil(GSSH_SUBM * wxMin(x1, x2)));
   }
-  clatmin = (int)floor(GSSH_SUBM * wxMin(y1, y2));
-  clatmax = (int)ceil(GSSH_SUBM * wxMax(y1, y2));
+  const int clatmin = static_cast<int>(floor(GSSH_SUBM * wxMin(y1, y2)));
+  const int clatmax = static_cast<int>(ceil(GSSH_SUBM * wxMax(y1, y2)));
 
   for (int clon = clonmin; clon < clonmax; clon++) {
     int clonx = clon;
@@ -175,19 +172,20 @@ bool crossing1(double x1, double y1, double x2, double y2) {
       int cloni = clonx / GSSH_SUBM,
           clati = (GSSH_SUBM * 90 + clat) / GSSH_SUBM;
       if (cloni < 0 || cloni >= 360 || clati < 0 || clati >= 180) continue;
-      std::unique_ptr<GshhsPolyCell>& cel = g_cells[cloni][clati];
-      if (!cel) cel.reset(new GshhsPolyCell(g_fpoly, cloni, clati - 90, g_header));
+      std::unique_ptr<GshhsPolyCell>& cel = cells_.at(cloni * 180 + clati);
+      if (!cel)
+        cel = std::make_unique<GshhsPolyCell>(fpoly_.get(), cloni, clati - 90,
+                                              header_.pasx, header_.pasy);
 
       int hash = GSSH_SUBM * (GSSH_SUBM * (90 - clati) + clat - cloni) + clonx;
-      std::unique_ptr<std::vector<Line>>& high_res_map =
-          cel->high_res_map[hash];
+      std::unique_ptr<std::vector<Line>>& high_res_map = cel->HighResMap(hash);
       if (!high_res_map) {
         contour_list& poly1 = cel->getPoly1();
-        double minlat = (double)clat / GSSH_SUBM,
-               maxlat = (double)(clat + 1) / GSSH_SUBM;
-        double minlon = (double)clonx / GSSH_SUBM,
-               maxlon = (double)(clonx + 1) / GSSH_SUBM;
-        high_res_map.reset(new std::vector<Line>);
+        double minlat = static_cast<double>(clat) / GSSH_SUBM,
+               maxlat = static_cast<double>(clat + 1) / GSSH_SUBM;
+        double minlon = static_cast<double>(clonx) / GSSH_SUBM,
+               maxlon = static_cast<double>(clonx + 1) / GSSH_SUBM;
+        high_res_map = std::make_unique<std::vector<Line>>();
         for (contour& c : poly1) {
           if (c.empty()) continue;
           double lx = c[c.size() - 1].x, ly = c[c.size() - 1].y;
@@ -215,37 +213,39 @@ bool crossing1(double x1, double y1, double x2, double y2) {
   return false;
 }
 
-}  // namespace
+// fpoly_ (a std::unique_ptr) owns the FILE; clang-tidy doesn't see that
+// through the custom deleter, hence the two NOLINTs (R.1 is followed).
+void GshhsPolyReader::FileCloser::operator()(FILE* f) const {
+  fclose(f);  // NOLINT(cppcoreguidelines-owning-memory)
+}
 
-bool Open(const wxString& path, wxString& error) {
-  Close();
-  g_fpoly = fopen(path.mb_str(), "rb");
-  if (!g_fpoly) {
+GshhsPolyReader::GshhsPolyReader() : cells_(360 * 180) {}
+GshhsPolyReader::~GshhsPolyReader() = default;
+
+bool GshhsPolyReader::Open(const wxString& path, wxString& error) {
+  static_assert(sizeof(Header) == kHeaderSize, "Header is the file's layout");
+  for (auto& cell : cells_) cell.reset();
+  fpoly_.reset(fopen(path.mb_str(), "rb"));  // NOLINT(*-owning-memory)
+  if (!fpoly_) {
     error = "cannot open " + path;
     return false;
   }
-  if (fread(&g_header, sizeof g_header, 1, g_fpoly) != 1 ||
-      g_header.pasx <= 0 || g_header.pasy <= 0) {
+  if (fread(&header_, sizeof header_, 1, fpoly_.get()) != 1 ||
+      header_.pasx <= 0 || header_.pasy <= 0) {
     error = "bad GSHHG polygon file " + path;
-    Close();
+    fpoly_.reset();
     return false;
   }
   return true;
 }
 
-bool CrossesLand(double lat1, double lon1, double lat2, double lon2) {
-  if (!g_fpoly) return false;
+bool GshhsPolyReader::CrossesLand(double lat1, double lon1, double lat2,
+                                  double lon2) {
+  if (!fpoly_) return false;
   // gshhsCrossesLand()
   if (lon1 < 0) lon1 += 360;
   if (lon2 < 0) lon2 += 360;
   return crossing1(lon1, lat1, lon2, lat2);
-}
-
-void Close() {
-  for (auto& column : g_cells)
-    for (auto& cell : column) cell.reset();
-  if (g_fpoly) fclose(g_fpoly);
-  g_fpoly = nullptr;
 }
 
 }  // namespace e2e_gshhs
