@@ -8,7 +8,11 @@ runner's grib_pi reader without JPEG2000 or CCSDS decoders.
 
   make_scenario_grib.py IN.grb2 OUT.grb2 --lat S N --lon W E
                         [--from 'YYYY-MM-DD HH:MM'] [--hours H]
-                        [--fields 10u,10v,...]
+                        [--fields 10u,10v,...] [--thin N] [--every-hours H]
+
+--thin N keeps every Nth grid point in each direction, and --every-hours H
+only forecast times at multiples of H hours UTC, for long passages whose full
+forecast would be too big to commit.
 
 Longitudes may be given as -180..180 or 0..360. Needs eccodes
 (e.g. `pip install eccodes`, which bundles the library).
@@ -45,6 +49,10 @@ def main():
                    help="keep valid times up to this many hours after --from")
     p.add_argument("--fields", default=DEFAULT_FIELDS,
                    help=f"shortNames to keep (default {DEFAULT_FIELDS})")
+    p.add_argument("--thin", type=int, default=1,
+                   help="keep every Nth grid point (default 1: all)")
+    p.add_argument("--every-hours", type=int,
+                   help="keep only valid times at multiples of H hours UTC")
     args = p.parse_args()
 
     south, north = sorted(args.lat)
@@ -69,6 +77,9 @@ def main():
                 t = valid_time(h)
                 if (start and t < start) or (end and t > end):
                     continue
+                if args.every_hours and (t.minute or
+                                         t.hour % args.every_hours):
+                    continue
 
                 ni = eccodes.codes_get(h, "Ni")
                 nj = eccodes.codes_get(h, "Nj")
@@ -91,7 +102,9 @@ def main():
                              "not supported")
 
                 values = eccodes.codes_get_values(h).reshape(nj, ni)
-                sub = values[jj[0]:jj[-1] + 1, ii[0]:ii[-1] + 1]
+                n = args.thin
+                jj, ii = jj[::n], ii[::n]
+                sub = values[jj[0]:jj[-1] + 1:n, ii[0]:ii[-1] + 1:n]
 
                 out = eccodes.codes_clone(h)
                 eccodes.codes_set(out, "packingType", "grid_simple")
@@ -105,6 +118,11 @@ def main():
                                   float(lons[ii[0]]))
                 eccodes.codes_set(out, "longitudeOfLastGridPointInDegrees",
                                   float(lons[ii[-1]]))
+                if n > 1:
+                    eccodes.codes_set(out, "iDirectionIncrementInDegrees",
+                                      di * n)
+                    eccodes.codes_set(out, "jDirectionIncrementInDegrees",
+                                      dj * n)
                 eccodes.codes_set_values(out, sub.flatten())
                 eccodes.codes_write(out, fout)
                 eccodes.codes_release(out)
