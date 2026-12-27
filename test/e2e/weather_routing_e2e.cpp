@@ -39,8 +39,10 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#include <utility>
 
 #include <wx/wx.h>
+#include <wx/ffile.h>
 #include <wx/filename.h>
 #include <wx/init.h>
 
@@ -64,15 +66,21 @@ class E2ERouteMap : public RouteMapOverlay {};
 
 // ---------------------------------------------------------------------------
 // Synthetic weather: a constant wind everywhere, supplied through the same
-// hook climatology_pi uses.
-double g_synthetic_wind_dir = 0;
-double g_synthetic_wind_speed = 0;
+// hook climatology_pi uses. That hook (RouteMap::ClimatologyData) is a plain
+// function pointer with no context argument, so the wind has to be global
+// state (deviation from C++ Core Guidelines I.2), set once before routing.
+struct SyntheticWind {
+  double dir_deg = 0;
+  double speed_kn = 0;
+};
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): see above
+SyntheticWind g_synthetic_wind;
 
 bool SyntheticClimatology(int setting, const wxDateTime&, double, double,
                           double& dir, double& speed) {
   if (setting != 0 /* WIND */) return false;
-  dir = g_synthetic_wind_dir;
-  speed = g_synthetic_wind_speed;
+  dir = g_synthetic_wind.dir_deg;
+  speed = g_synthetic_wind.speed_kn;
   return true;
 }
 
@@ -101,11 +109,13 @@ std::string JsonString(const wxString& s) {
           snprintf(buf, sizeof buf, "\\u%04x", c);
           out += buf;
         } else
-          out += c;
+          out += static_cast<char>(c);
     }
   }
   return out + "\"";
 }
+
+std::string JsonInteger(long v) { return std::to_string(v); }
 
 std::string JsonNumber(double v) {
   if (!std::isfinite(v)) return "null";
@@ -121,12 +131,16 @@ std::string JsonTime(const wxDateTime& t) {
 
 double PeakRssMb() {
 #ifndef _WIN32
-  struct rusage ru;
+  struct rusage ru{};
   if (getrusage(RUSAGE_SELF, &ru) == 0) {
+    // glibc declares ru_maxrss inside a union; reading it is the documented
+    // way to use getrusage().
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
+    const auto max_rss = static_cast<double>(ru.ru_maxrss);
 #ifdef __APPLE__
-    return ru.ru_maxrss / (1024.0 * 1024.0);  // bytes
+    return max_rss / (1024.0 * 1024.0);  // bytes
 #else
-    return ru.ru_maxrss / 1024.0;  // kilobytes
+    return max_rss / 1024.0;  // kilobytes
 #endif
   }
 #endif
@@ -153,9 +167,9 @@ wxString StateText(E2ERouteMap& map) {
   if (!weatherStatus.IsEmpty())
     state += ": Grib: " + weatherStatus;
   else if (map.NoProgress())
-    state += wxString::Format(
-        ": no progress towards the destination for %g hours",
-        map.GetConfiguration().MaxNoProgressHours);
+    state +=
+        wxString::Format(": no progress towards the destination for %g hours",
+                         map.GetConfiguration().MaxNoProgressHours);
   wxString reasons = map.GetRejectionSummary();
   if (!reasons.IsEmpty()) state += ". Most common reasons: " + reasons;
   return state;
@@ -256,16 +270,15 @@ int main(int argc, char** argv) {
       if (e->Attribute("Name")) name = wxString::FromUTF8(e->Attribute("Name"));
       description = wxString::FromUTF8(e->Attribute("Description"));
       if (const char* wind = e->Attribute("SyntheticWind")) {
-        if (sscanf(wind, "%lf %lf", &g_synthetic_wind_dir,
-                   &g_synthetic_wind_speed) != 2)
+        if (sscanf(wind, "%lf %lf", &g_synthetic_wind.dir_deg,
+                   &g_synthetic_wind.speed_kn) != 2)
           return Fail(scenario_file + ": bad SyntheticWind");
         RouteMap::ClimatologyData = SyntheticClimatology;
         have_weather = true;
       }
     }
   }
-  if (!have_configuration)
-    return Fail(scenario_file + ": no <Configuration>");
+  if (!have_configuration) return Fail(scenario_file + ": no <Configuration>");
   if (!have_weather)
     return Fail(scenario_file + ": <Scenario> gives no weather source");
   if (configuration.boatFileName.IsEmpty())
@@ -278,10 +291,18 @@ int main(int argc, char** argv) {
   wxRemoveFile(work_dir);
   if (!wxFileName::Mkdir(work_dir, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL))
     return Fail("cannot create " + work_dir);
-  struct RemoveWorkDir {
-    wxString dir;
-    ~RemoveWorkDir() { wxFileName::Rmdir(dir, wxPATH_RMDIR_RECURSIVE); }
-  } remove_work_dir{work_dir};
+  class RemoveWorkDir {
+  public:
+    explicit RemoveWorkDir(wxString dir) : dir_(std::move(dir)) {}
+    RemoveWorkDir(const RemoveWorkDir&) = delete;
+    RemoveWorkDir& operator=(const RemoveWorkDir&) = delete;
+    RemoveWorkDir(RemoveWorkDir&&) = delete;
+    RemoveWorkDir& operator=(RemoveWorkDir&&) = delete;
+    ~RemoveWorkDir() { wxFileName::Rmdir(dir_, wxPATH_RMDIR_RECURSIVE); }
+
+  private:
+    wxString dir_;
+  } remove_work_dir(work_dir);
   SetMockPrivateApplicationDataLocation(work_dir);
   wxString boat_copy = work_dir + wxFileName::GetPathSeparator() +
                        wxFileName(configuration.boatFileName).GetFullName();
@@ -325,15 +346,14 @@ int main(int argc, char** argv) {
   bool reached = map.Finished() && map.ReachedDestination();
   wxDateTime start = map.StartTime();
   wxDateTime end = reached ? map.EndTime() : wxDateTime();
-  double duration_hours =
-      reached && end.IsValid() ? (end - start).GetSeconds().ToDouble() / 3600
-                               : NAN;
+  double duration_hours = reached && end.IsValid()
+                              ? (end - start).GetSeconds().ToDouble() / 3600
+                              : NAN;
   double great_circle_nm =
       DistGreatCircle(c.StartLat, c.StartLon, c.EndLat, c.EndLon);
   double closest_nm = NAN;
   if (Position* last = map.GetLastDestination())
-    closest_nm =
-        DistGreatCircle(last->lat, last->lon, c.EndLat, c.EndLon);
+    closest_nm = DistGreatCircle(last->lat, last->lon, c.EndLat, c.EndLon);
 
   std::string json = "{\n";
   json += "  \"scenario\": " + JsonString(name) + ",\n";
@@ -343,8 +363,8 @@ int main(int argc, char** argv) {
   json += "    \"state\": " + JsonString(StateText(map)) + ",\n";
   json += "    \"no_progress\": " +
           std::string(map.NoProgress() ? "true" : "false") + ",\n";
-  json += "    \"limit_hit\": " + std::string(limit_hit ? "true" : "false") +
-          "\n";
+  json +=
+      "    \"limit_hit\": " + std::string(limit_hit ? "true" : "false") + "\n";
   json += "  },\n";
   json += "  \"route\": {\n";
   json += "    \"start_time\": " + JsonTime(start) + ",\n";
@@ -361,23 +381,23 @@ int main(int argc, char** argv) {
   json += "    \"max_wind_kn\": " +
           JsonNumber(map.RouteInfo(RouteMapOverlay::MAXWIND)) + ",\n";
   json += "    \"upwind_percent\": " +
-          JsonNumber(map.RouteInfo(RouteMapOverlay::PERCENTAGE_UPWIND)) +
-          ",\n";
-  json += "    \"tacks\": " +
-          JsonNumber(map.RouteInfo(RouteMapOverlay::TACKS)) + ",\n";
-  json += "    \"jibes\": " +
-          JsonNumber(map.RouteInfo(RouteMapOverlay::JIBES)) + ",\n";
+          JsonNumber(map.RouteInfo(RouteMapOverlay::PERCENTAGE_UPWIND)) + ",\n";
+  json +=
+      "    \"tacks\": " + JsonNumber(map.RouteInfo(RouteMapOverlay::TACKS)) +
+      ",\n";
+  json +=
+      "    \"jibes\": " + JsonNumber(map.RouteInfo(RouteMapOverlay::JIBES)) +
+      ",\n";
   json += "    \"sail_plan_changes\": " +
-          JsonNumber(map.RouteInfo(RouteMapOverlay::SAIL_PLAN_CHANGES)) +
-          ",\n";
+          JsonNumber(map.RouteInfo(RouteMapOverlay::SAIL_PLAN_CHANGES)) + ",\n";
   json += "    \"comfort\": " +
           JsonNumber(map.RouteInfo(RouteMapOverlay::COMFORT)) + "\n";
   json += "  },\n";
   json += "  \"cost\": {\n";
-  json += "    \"steps\": " + JsonNumber(steps) + ",\n";
-  json += "    \"isochrones\": " + JsonNumber(isochrones) + ",\n";
-  json += "    \"routes\": " + JsonNumber(routes) + ",\n";
-  json += "    \"positions\": " + JsonNumber(positions) + ",\n";
+  json += "    \"steps\": " + JsonInteger(steps) + ",\n";
+  json += "    \"isochrones\": " + JsonInteger(isochrones) + ",\n";
+  json += "    \"routes\": " + JsonInteger(routes) + ",\n";
+  json += "    \"positions\": " + JsonInteger(positions) + ",\n";
   json += "    \"load_seconds\": " +
           JsonNumber(std::chrono::duration<double>(t1 - t0).count()) + ",\n";
   json += "    \"route_seconds\": " +
@@ -389,10 +409,9 @@ int main(int argc, char** argv) {
   if (out_path.IsEmpty()) {
     fputs(json.c_str(), stdout);
   } else {
-    FILE* f = fopen(out_path.mb_str(), "w");
-    if (!f) return Fail("cannot write " + out_path);
-    fputs(json.c_str(), f);
-    fclose(f);
+    wxFFile f(out_path, "w");
+    if (!f.IsOpened() || f.Write(json.data(), json.size()) != json.size())
+      return Fail("cannot write " + out_path);
   }
   return 0;
 }
