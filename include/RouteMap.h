@@ -253,18 +253,18 @@ struct RouteMapConfiguration {
   /** The time when the boat leaves the starting position. */
   wxDateTime StartTime;
   /** Flag to use the current time as the start time. */
-  bool UseCurrentTime;
+  bool UseCurrentTime = false;
   /** Default time in seconds between propagations. */
-  double DeltaTime;
+  double DeltaTime = 0;
   /** Time in seconds between propagations. */
-  double UsedDeltaTime;
+  double UsedDeltaTime = 0;
 
   /** The polars of the boat, used for the route calculation. */
   Boat boat;
   /** The name of the boat XML file referencing polars. */
   wxString boatFileName;
 
-  enum IntegratorType { NEWTON, RUNGE_KUTTA } Integrator;
+  enum IntegratorType { NEWTON, RUNGE_KUTTA } Integrator = NEWTON;
 
   /**
    * The maximum angle the boat can be diverted from the bearing to the
@@ -276,7 +276,7 @@ struct RouteMapConfiguration {
    * the value. E.g. the boat may have to go in the opposite direction then back
    * to the destination bearing.
    */
-  double MaxDivertedCourse;
+  double MaxDivertedCourse = 90;
 
   /**
    * The maximum angle the boat can be diverted from the bearing to the
@@ -284,7 +284,7 @@ struct RouteMapConfiguration {
    * MaxDivertedCourse which is the angle at each step of the route
    * calculation).
    */
-  double MaxCourseAngle;
+  double MaxCourseAngle = 180;
 
   /**
    * How much the boat course can change at each step of the route calculation.
@@ -293,19 +293,19 @@ struct RouteMapConfiguration {
    * increases the computation time. A minimum of 90 is usually needed for
    * tacking, a value of 120 is recommended with strong currents.
    */
-  double MaxSearchAngle;
+  double MaxSearchAngle = 120;
 
   /**
    * The calculated route will avoid a path where the true wind is above this
    * value in knots.
    */
-  double MaxTrueWindKnots;
+  double MaxTrueWindKnots = 50;
 
   /**
    * The calculated route will avoid a path where the apparent wind is above
    * this value in knots.
    */
-  double MaxApparentWindKnots;
+  double MaxApparentWindKnots = 50;
 
   /**
    * The calculated route will avoid swells larger than this value in meters.
@@ -314,7 +314,7 @@ struct RouteMapConfiguration {
    * value is ignored. If there is no route within the maximum swell value, the
    * route calculation will fail.
    */
-  double MaxSwellMeters;
+  double MaxSwellMeters = 20;
 
   /**
    * The calculated route will not go beyond this latitude, as an absolute
@@ -323,7 +323,7 @@ struct RouteMapConfiguration {
    * If the starting or destination position is beyond this latitude, the route
    * calculation will fail.
    */
-  double MaxLatitude;
+  double MaxLatitude = 90;
 
   /**
    * Give up when the route has made no progress towards the destination for
@@ -338,14 +338,14 @@ struct RouteMapConfiguration {
    *
    * The penalty time is added to the route calculation for each tack.
    */
-  double TackingTime;
+  double TackingTime = 0;
 
   /**
    * The penalty time to jibe the boat, in seconds.
    *
    * The penalty time is added to the route calculation for each tack.
    */
-  double JibingTime;
+  double JibingTime = 0;
 
   /**
    * The penalty time to change the sail plan, in seconds.
@@ -353,7 +353,7 @@ struct RouteMapConfiguration {
    * The penalty time is added to the route calculation for each sail plan
    * change.
    */
-  double SailPlanChangeTime;
+  double SailPlanChangeTime = 0;
 
   /**
    * Maximum opposing wind vs current value to avoid dangerous sea conditions.
@@ -366,14 +366,14 @@ struct RouteMapConfiguration {
    * values allow for rougher conditions. The special value 0 (default) allows
    * any conditions.
    */
-  double WindVSCurrent;
+  double WindVSCurrent = 0;
 
   /**
    * The minimum safety distance to land, in nautical miles.
    *
    * The calculated route will avoid land within this distance.
    */
-  double SafetyMarginLand;
+  double SafetyMarginLand = 0;
 
   /**
    * When enabled, the routing algorithm will avoid historical cyclone tracks.
@@ -382,11 +382,11 @@ struct RouteMapConfiguration {
    * occurred during the relevant season based on CycloneMonths and CycloneDays
    * parameters, and attempts to route around these dangerous zones.
    */
-  bool AvoidCycloneTracks;
+  bool AvoidCycloneTracks = false;
   // Avoid cyclone tracks within ( 30*CycloneMonths + CycloneDays ) days of
   // climatology data.
-  int CycloneMonths;
-  int CycloneDays;
+  int CycloneMonths = 2;
+  int CycloneDays = 0;
 
   /**
    * Controls whether GRIB weather data is used for weather routing
@@ -404,7 +404,7 @@ struct RouteMapConfiguration {
    *   - This can be useful for theoretical routing or when comparing against
    * climatological averages.
    */
-  bool UseGrib;
+  bool UseGrib = true;
   /**
    * Controls how climatology data is used for weather routing calculations.
    *
@@ -445,16 +445,16 @@ struct RouteMapConfiguration {
      */
     AVERAGE
   };
-  enum ClimatologyDataType ClimatologyType;
+  enum ClimatologyDataType ClimatologyType = CUMULATIVE_MAP;
   /**
    * Controls whether to use weather data outside its valid time range.
    *
    * When set to true, allows the routing algorithm to use GRIB data beyond its
    * valid time range as a fallback when no valid data is available.
    */
-  bool AllowDataDeficient;
+  bool AllowDataDeficient = false;
   /** wind speed multiplier. 1.0 is 100% of the wind speed in the grib. */
-  double WindStrength;
+  double WindStrength = 1;
 
   /**
    * Efficiency coefficient for upwind sailing (percentage).
@@ -478,7 +478,7 @@ struct RouteMapConfiguration {
    * If true, the route calculation will avoid land, outside the
    * SafetyMarginLand.
    */
-  bool DetectLand;
+  bool DetectLand = true;
 
   /**
    * If true, the route calculation will avoid exclusion boundaries.
@@ -486,7 +486,7 @@ struct RouteMapConfiguration {
    * When enabled, the routing algorithm will check for and avoid entering any
    * defined exclusion zones or boundary areas during route calculation.
    */
-  bool DetectBoundary;
+  bool DetectBoundary = false;
 
   /**
    * If true and grib data contains ocean currents, the route calculation will
@@ -496,7 +496,7 @@ struct RouteMapConfiguration {
    * vessel progress. When enabled, the routing algorithm takes into account
    * current direction and speed from GRIB data when calculating optimal routes.
    */
-  bool Currents;
+  bool Currents = true;
 
   /**
    * If true, avoid polar dead zones.
@@ -506,7 +506,7 @@ struct RouteMapConfiguration {
    * This setting affects how the routing algorithm handles sailing angles that
    * are at the limits of the vessel's polar performance data.
    */
-  bool OptimizeTacking;
+  bool OptimizeTacking = false;
 
   /**
    * In some cases it may be possible to reach a location from two different
@@ -515,7 +515,7 @@ struct RouteMapConfiguration {
    * invert and work inwards on this inverted region to possibly reach the
    * destination.
    */
-  bool InvertedRegions;
+  bool InvertedRegions = false;
 
   /**
    * If true, allows the vessel to anchor when facing adverse currents.
@@ -525,18 +525,18 @@ struct RouteMapConfiguration {
    * swifter than the boat can travel. This allows the route to reach the
    * destination sooner by sitting in place until the current abades.
    */
-  bool Anchoring;
+  bool Anchoring = false;
 
   /**
    * Do not go below this minimum True Wind angle at each step of the route
    * calculation. The default value is 0 degrees.
    */
-  double FromDegree;
+  double FromDegree = 0;
   /**
    * Do not go above this maximum True Wind angle at each step of the route
    * calculation. The default value is 180 degrees.
    */
-  double ToDegree;
+  double ToDegree = 180;
   /**
    * The angular resolution at each step of the route calculation, in degrees.
    * Lower values provide finer resolution but increase computation time.
@@ -544,7 +544,7 @@ struct RouteMapConfiguration {
    * The allowed range of resolution is from 0.1 to 60 degrees.
    * The default value is 5 degrees.
    */
-  double ByDegrees;
+  double ByDegrees = 5;
 
   /**
    * If true, use motor when Speed Through Water is below the threshold.
@@ -589,11 +589,11 @@ struct RouteMapConfiguration {
    */
   std::list<double> DegreeSteps;
   /** The latitude of the starting position, in decimal degrees. */
-  double StartLat;
+  double StartLat = 0;
   /** The longitude of the starting position, in decimal degrees. */
   double StartLon;
   /** The latitude of the destination position, in decimal degrees. */
-  double EndLat;
+  double EndLat = 0;
   /** The longitude of the destination position, in decimal degrees. */
   double EndLon;
 
@@ -603,14 +603,14 @@ struct RouteMapConfiguration {
    * the Earth. Note: a boat sailing the great circle route will gradually
    * change the bearing to the destination.
    */
-  double StartEndBearing;
+  double StartEndBearing = 0;
   /**
    * longitudes are either 0 to 360 or -180 to 180,
    * this means the map cannot cross both 0 and 180 longitude.
    * To fully support this requires a lot more logic and would probably slow the
    * algorithm by about 8%.  Is it even useful?
    */
-  bool positive_longitudes;
+  bool positive_longitudes = false;
 
   // parameters
   WR_GribRecordSet* grib;
@@ -660,9 +660,9 @@ struct RouteMapConfiguration {
   PolarSpeedStatus polar_status;
   wxString wind_data_status;
   // Set to true if the route crossed land.
-  bool land_crossing;
+  bool land_crossing = false;
   // Set to true if the route crossed a boundary.
-  bool boundary_crossing;
+  bool boundary_crossing = false;
   /** Count of headings rejected for each reason during one propagation step
    * (see Position::Propagate). */
   std::array<int, PROPAGATION_ERROR_COUNT> rejection_counts{};
