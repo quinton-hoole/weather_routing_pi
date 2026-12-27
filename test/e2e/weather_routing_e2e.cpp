@@ -26,7 +26,14 @@
 // file (the plugin's format) with the <Position>s used and exactly one
 // <Configuration>, plus a <Scenario> element describing the weather source:
 //
-//   <Scenario Name="..." Description="..." SyntheticWind="dir_deg speed_kn" />
+//   <Scenario Name="..." Description="..."
+//             Grib="forecast.grb2[;more.grb2]"
+//             SyntheticWind="dir_deg speed_kn" />
+//
+// Grib files are read and served as grib_pi serves them to the plugin;
+// outside their time range there is no GRIB data, as with grib_pi, so routing
+// falls back to climatology if the configuration allows it.
+// SyntheticWind supplies a constant wind as climatology.
 //
 // Relative file names (Boat=, polar FileName=) are resolved against the
 // scenario directory. Exit status: 0 if the scenario ran (whether or not a
@@ -37,14 +44,17 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <ctime>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <wx/wx.h>
 #include <wx/ffile.h>
 #include <wx/filename.h>
 #include <wx/init.h>
+#include <wx/tokenzr.h>
 
 #ifndef _WIN32
 #include <sys/resource.h>
@@ -53,10 +63,13 @@
 #include "tinyxml.h"
 
 #include "ConfigurationXml.h"
+#include "GribRecordSet.h"
 #include "RouteMapOverlay.h"
 #include "Utilities.h"
 #include "georef.h"
+#include "mock_gshhs.h"
 #include "mock_plugin_api.h"
+#include "grib_timeline.h"
 
 namespace {
 
@@ -251,6 +264,7 @@ int main(int argc, char** argv) {
   wxString description;
   bool have_configuration = false;
   bool have_weather = false;
+  std::vector<wxString> grib_files;
   RouteMapConfiguration configuration;
   RouteMap::Positions.clear();
   for (TiXmlElement* e = root->FirstChildElement(); e;
@@ -275,6 +289,15 @@ int main(int argc, char** argv) {
           return Fail(scenario_file + ": bad SyntheticWind");
         RouteMap::ClimatologyData = SyntheticClimatology;
         have_weather = true;
+      }
+      if (const char* grib = e->Attribute("Grib")) {
+        wxStringTokenizer files(wxString::FromUTF8(grib), ";");
+        while (files.HasMoreTokens()) {
+          wxFileName f(files.GetNextToken().Trim().Trim(false));
+          f.MakeAbsolute(dir.GetPath());
+          grib_files.push_back(f.GetFullPath());
+        }
+        have_weather = !grib_files.empty();
       }
     }
   }
@@ -304,17 +327,36 @@ int main(int argc, char** argv) {
     wxString dir_;
   } remove_work_dir(work_dir);
   SetMockPrivateApplicationDataLocation(work_dir);
+
+  // No land data yet: treat the whole world as sea (the unit-test mock's
+  // default is the opposite: everything is land).
+  g_mock_gshhs_crosses_land = [](double, double, double, double) {
+    return false;
+  };
+  const char* land_model = "none";
   wxString boat_copy = work_dir + wxFileName::GetPathSeparator() +
                        wxFileName(configuration.boatFileName).GetFullName();
   if (!wxCopyFile(configuration.boatFileName, boat_copy))
     return Fail("cannot copy " + configuration.boatFileName);
   configuration.boatFileName = boat_copy;
 
+  wxString error;
   auto t0 = std::chrono::steady_clock::now();
+
+  // The plugin uses grib_pi's record sets through its own copies of grib_pi's
+  // GribRecordSet and GribRecord classes, which must have the same layout.
+  if (sizeof(::GribRecord) != GribTimeline::GribRecordSize() ||
+      sizeof(::GribRecordSet) != GribTimeline::GribRecordSetSize())
+    return Fail(
+        "the plugin's GribRecord/GribRecordSet layout differs from "
+        "grib_pi's");
+  GribTimeline grib;
+  if (!grib_files.empty() && !grib.Open(grib_files, error))
+    return Fail("GRIB: " + error);
 
   E2ERouteMap map;
   map.SetConfiguration(configuration);
-  wxString error = map.LoadBoat();
+  error = map.LoadBoat();
   if (!error.IsEmpty()) return Fail("loading boat: " + error);
   map.Reset();
 
@@ -329,9 +371,22 @@ int main(int argc, char** argv) {
       limit_hit = true;
       break;
     }
-    // No GRIB source yet: answer every request with "no data", as grib_pi
-    // does outside its time range, so routing falls back to climatology.
-    if (map.NeedsGrib()) map.RequestedGrib();
+    // What the plugin's GRIB_TIMELINE_RECORD_REQUEST / grib_pi reply does:
+    // the record set interpolated to the time the route map needs, or none
+    // outside the GRIB data (then routing falls back to climatology, if
+    // allowed). SetNewGrib() copies the records it uses.
+    if (map.NeedsGrib()) {
+      if (GribTimeline::RecordSetPtr set =
+              grib.RecordSetAt(map.NewTime().GetTicks())) {
+        // grib_pi hands the plugin its own GribRecordSet through a message;
+        // the plugin reads it as its copy of the class. The two have the
+        // same layout (checked above), so this cast is what OpenCPN does
+        // in effect (deviation from C++ Core Guidelines Type.1).
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        map.SetNewGrib(reinterpret_cast<::GribRecordSet*>(set.get()));
+      }
+      map.RequestedGrib();
+    }
     if (map.Propagate()) map.UpdateDestination();
     steps++;
   }
@@ -358,6 +413,21 @@ int main(int argc, char** argv) {
   std::string json = "{\n";
   json += "  \"scenario\": " + JsonString(name) + ",\n";
   json += "  \"description\": " + JsonString(description) + ",\n";
+  json += "  \"weather\": {\n";
+  json += "    \"grib_files\": " +
+          JsonInteger(static_cast<long>(grib_files.size())) + ",\n";
+  json += "    \"grib_records\": " +
+          JsonInteger(static_cast<long>(grib.RecordCount())) + ",\n";
+  json += "    \"grib_first_time\": " +
+          JsonTime(grib_files.empty() ? wxDateTime()
+                                      : wxDateTime(grib.FirstTime())) +
+          ",\n";
+  json += "    \"grib_last_time\": " +
+          JsonTime(grib_files.empty() ? wxDateTime()
+                                      : wxDateTime(grib.LastTime())) +
+          ",\n";
+  json += "    \"land\": " + JsonString(land_model) + "\n";
+  json += "  },\n";
   json += "  \"outcome\": {\n";
   json += "    \"reached\": " + std::string(reached ? "true" : "false") + ",\n";
   json += "    \"state\": " + JsonString(StateText(map)) + ",\n";
