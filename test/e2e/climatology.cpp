@@ -34,8 +34,9 @@
 namespace e2e_climatology {
 namespace {
 
-enum Coord { U, V, MAG, DIRECTION };
-enum Setting { WIND = 0, CURRENT = 1 };  // ClimatologyOverlaySettings
+enum class Coord { U, V, MAG, DIRECTION };
+// ClimatologyOverlaySettings; RouteMap passes it as an int.
+enum class Setting { WIND = 0, CURRENT = 1 };
 
 double positive_degrees(double degrees) {
   while (degrees < 0) degrees += 360;
@@ -114,35 +115,41 @@ struct CurrentData {
   std::vector<float> data[2];
 };
 
+// The loaded data, one per month. Global state (deviation from C++ Core
+// Guidelines I.2) because RouteMap's climatology hooks are plain function
+// pointers with no context argument.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
 std::unique_ptr<WindData> g_wind[12];
 std::unique_ptr<CurrentData> g_current[12];
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 double WindData::WindPolar::Value(Coord coord, int dir_cnt) const {
   if (gale == 255) return NAN;
-  if (coord == DIRECTION)
-    return atan2(Value(U, dir_cnt), Value(V, dir_cnt));
+  if (coord == Coord::DIRECTION)
+    return atan2(Value(Coord::U, dir_cnt), Value(Coord::V, dir_cnt));
 
   int totald = 0, totals = 0;
   for (int i = 0; i < dir_cnt; i++) {
     totald += directions[i];
     double mul = 0;
     switch (coord) {
-      case U:
+      case Coord::U:
         mul = sin(i * 2 * M_PI / dir_cnt);
         break;
-      case V:
+      case Coord::V:
         mul = cos(i * 2 * M_PI / dir_cnt);
         break;
-      case MAG:
+      case Coord::MAG:
         mul = 1;
         break;
       default:
         break;
     }
-    // As in climatology_pi, the sum is accumulated in an int.
-    totals += mul * speeds[i] * directions[i];
+    // As in climatology_pi, the sum is accumulated in an int (truncating
+    // each partial sum); kept so results match the plugin's.
+    totals = static_cast<int>(totals + mul * speeds[i] * directions[i]);
   }
-  return totald ? (double)totals / totald : NAN;
+  return totald ? static_cast<double>(totals) / totald : NAN;
 }
 
 double WindData::InterpWind(Coord coord, double x, double y) const {
@@ -157,8 +164,8 @@ double WindData::InterpWind(Coord coord, double x, double y) const {
   if (yi < 0) yi += h;
   if (xi < 0) xi = 0;
   if (xi > latitudes - 1) xi = latitudes - 1;
-  int x0 = floor(xi), x1 = x0 + 1;
-  int y0 = floor(yi), y1 = y0 + 1;
+  int x0 = static_cast<int>(floor(xi)), x1 = x0 + 1;
+  int y0 = static_cast<int>(floor(yi)), y1 = y0 + 1;
   int y1v = y1;
   if (x1 == latitudes) x1 = x0;
   if (y1v == h) y1v = 0;
@@ -168,7 +175,7 @@ double WindData::InterpWind(Coord coord, double x, double y) const {
   double v10 = data[x1 * h + y0].Value(coord, d),
          v11 = data[x1 * h + y1v].Value(coord, d);
 
-  if (coord == DIRECTION) {
+  if (coord == Coord::DIRECTION) {
     double a0 = interp_angle(v00, v01, yi - y0);
     double a1 = interp_angle(v10, v11, yi - y0);
     return interp_angle(a0, a1, xi - x0) * 180 / M_PI;
@@ -183,14 +190,14 @@ double CurrentData::Value(Coord coord, int xi, int yi) const {
   if (xi < 0 || xi >= latitudes || yi < 0 || yi >= longitudes) return NAN;
   double u = data[0][xi * longitudes + yi], v = data[1][xi * longitudes + yi];
   switch (coord) {
-    case U:
+    case Coord::U:
       return u;
-    case V:
+    case Coord::V:
       return v;
-    case MAG:
+    case Coord::MAG:
       return hypot(u, v);
-    case DIRECTION:
-      return !u && !v ? NAN : atan2(u, v);
+    case Coord::DIRECTION:
+      return u == 0 && v == 0 ? NAN : atan2(u, v);
   }
   return NAN;
 }
@@ -199,19 +206,19 @@ double CurrentData::InterpCurrent(Coord coord, double x, double y) const {
   if (!std::isfinite(x) || !std::isfinite(y) || x < -80.0 || x > 80.0)
     return NAN;
   y = positive_degrees(y);
-  if (coord == MAG || coord == DIRECTION) {
-    const double u = InterpCurrent(U, x, y);
-    const double v = InterpCurrent(V, x, y);
+  if (coord == Coord::MAG || coord == Coord::DIRECTION) {
+    const double u = InterpCurrent(Coord::U, x, y);
+    const double v = InterpCurrent(Coord::V, x, y);
     if (std::isnan(u) || std::isnan(v)) return NAN;
-    if (coord == MAG) return hypot(u, v);
-    return (!u && !v) ? NAN : atan2(u, v) * 180 / M_PI;
+    if (coord == Coord::MAG) return hypot(u, v);
+    return (u == 0 && v == 0) ? NAN : atan2(u, v) * 180 / M_PI;
   }
   double xi = (latitudes - 1) * (.5 - x / 160.0);
   double yi = longitudes * y / 360.0;
   int h = longitudes;
 
-  int x0 = floor(xi), x1 = x0 + 1;
-  int y0 = floor(yi), y1 = y0 + 1;
+  int x0 = static_cast<int>(floor(xi)), x1 = x0 + 1;
+  int y0 = static_cast<int>(floor(yi)), y1 = y0 + 1;
   int y1v = y1;
   if (x1 == latitudes) x1 = x0;
   if (y1v == h) y1v = 0;
@@ -248,11 +255,11 @@ void GetDateInterpolation(const wxDateTime& date, int& month, int& nmonth,
 double getValueMonth(Coord coord, int setting, double lat, double lon,
                      int month) {
   if (std::isnan(lat) || std::isnan(lon)) return NAN;
-  switch (setting) {
-    case WIND:
+  switch (static_cast<Setting>(setting)) {
+    case Setting::WIND:
       if (g_wind[month]) return g_wind[month]->InterpWind(coord, lat, lon);
       break;
-    case CURRENT:
+    case Setting::CURRENT:
       if (g_current[month])
         return g_current[month]->InterpCurrent(coord, lat, lon);
       break;
@@ -262,14 +269,14 @@ double getValueMonth(Coord coord, int setting, double lat, double lon,
 
 double getValue(Coord coord, int setting, double lat, double lon,
                 const wxDateTime& date) {
-  int month, nmonth;
-  double dpos;
+  int month = 0, nmonth = 0;
+  double dpos = 0;
   GetDateInterpolation(date, month, nmonth, dpos);
 
   double v1 = getValueMonth(coord, setting, lat, lon, month);
   double v2 = getValueMonth(coord, setting, lat, lon, nmonth);
 
-  if (coord == DIRECTION) {
+  if (coord == Coord::DIRECTION) {
     if (std::isnan(v1)) return v2;
     if (std::isnan(v2)) return v1;
     if (v1 - v2 > 180) v1 -= 360;
@@ -294,22 +301,22 @@ bool InterpolateWindAtlasTime(int month, int nmonth, double dpos, double lat,
 
   int dir_cnt = g_wind[month]->dir_cnt;
   for (int i = 0; i < dir_cnt; i++) {
-    double direction1 =
-        polar1->directions[i] / g_wind[month]->direction_resolution;
-    double direction2 =
-        polar2->directions[i] / g_wind[nmonth]->direction_resolution;
+    double direction1 = static_cast<float>(polar1->directions[i]) /
+                        g_wind[month]->direction_resolution;
+    double direction2 = static_cast<float>(polar2->directions[i]) /
+                        g_wind[nmonth]->direction_resolution;
     directions[i] = dpos * direction1 + (1 - dpos) * direction2;
 
-    double speed1 =
-        (double)polar1->speeds[i] / g_wind[month]->speed_multiplier;
-    double speed2 =
-        (double)polar2->speeds[i] / g_wind[nmonth]->speed_multiplier;
-    if (direction1) {
-      if (direction2)
+    double speed1 = static_cast<double>(polar1->speeds[i]) /
+                    g_wind[month]->speed_multiplier;
+    double speed2 = static_cast<double>(polar2->speeds[i]) /
+                    g_wind[nmonth]->speed_multiplier;
+    if (direction1 != 0) {
+      if (direction2 != 0)
         speeds[i] = dpos * speed1 + (1 - dpos) * speed2;
       else
         speeds[i] = speed1;
-    } else if (direction2)
+    } else if (direction2 != 0)
       speeds[i] = speed2;
     else
       speeds[i] = 0;
@@ -327,8 +334,8 @@ double interpquad(double v1, double v2, double v3, double v4, double d1,
 bool InterpolateWindAtlas(const wxDateTime& date, double lat, double lon,
                           double* directions, double* speeds, double& gale,
                           double& calm) {
-  int month, nmonth;
-  double dpos;
+  int month = 0, nmonth = 0;
+  double dpos = 0;
   GetDateInterpolation(date, month, nmonth, dpos);
 
   double idirections[4][8], ispeeds[4][8], igale[4], icalm[4];
@@ -339,9 +346,9 @@ bool InterpolateWindAtlas(const wxDateTime& date, double lat, double lon,
   for (int lati = 0; lati < 2; lati++)
     for (int loni = 0; loni < 2; loni++) {
       int i = 2 * lati + loni;
-      havedata[i] = InterpolateWindAtlasTime(
-          month, nmonth, dpos, lats[lati], lons[loni], idirections[i],
-          ispeeds[i], igale[i], icalm[i]);
+      havedata[i] = InterpolateWindAtlasTime(month, nmonth, dpos, lats[lati],
+                                             lons[loni], idirections[i],
+                                             ispeeds[i], igale[i], icalm[i]);
     }
 
   // Fill in missing corners from their neighbours.
@@ -364,8 +371,9 @@ bool InterpolateWindAtlas(const wxDateTime& date, double lat, double lon,
 
   int dir_cnt = g_wind[month]->dir_cnt;
   for (int i = 0; i < dir_cnt; i++) {
-    directions[i] = interpquad(idirections[0][i], idirections[1][i],
-                               idirections[2][i], idirections[3][i], latd, lond);
+    directions[i] =
+        interpquad(idirections[0][i], idirections[1][i], idirections[2][i],
+                   idirections[3][i], latd, lond);
     speeds[i] = interpquad(ispeeds[0][i], ispeeds[1][i], ispeeds[2][i],
                            ispeeds[3][i], latd, lond);
   }
@@ -377,9 +385,9 @@ bool InterpolateWindAtlas(const wxDateTime& date, double lat, double lon,
 // The functions RouteMap calls (climatology_pi.cpp).
 bool ClimatologyData(int setting, const wxDateTime& date, double lat,
                      double lon, double& dir, double& speed) {
-  speed = getValue(MAG, setting, lat, lon, date);
+  speed = getValue(Coord::MAG, setting, lat, lon, date);
   if (std::isnan(speed)) return false;
-  dir = getValue(DIRECTION, setting, lat, lon, date);
+  dir = getValue(Coord::DIRECTION, setting, lat, lon, date);
   if (std::isnan(dir)) return false;
   return true;
 }
@@ -405,7 +413,7 @@ public:
       ZUFILE* f = zu_open(path.mb_str(), "rb", ZU_COMPRESS_AUTO);
       if (!f) continue;
       unsigned char chunk[1 << 16];
-      int n;
+      int n = 0;
       while ((n = zu_read(f, chunk, sizeof chunk)) > 0)
         bytes_.insert(bytes_.end(), chunk, chunk + n);
       zu_close(f);
@@ -446,15 +454,15 @@ bool ReadWindData(const wxString& dir, int month, wxString& error) {
        header[2] != 0 && header[2] <= 360 * 16 && header[3] == 8 &&
        header[4] != 0 && header[5] != 0 && header[6] != 0;
   if (ok) {
-    std::unique_ptr<WindData> wind(new WindData(
+    auto wind = std::make_unique<WindData>(
         header[1], header[2], header[3], header[4],
-        (float)header[5] / header[6]));
+        static_cast<float>(header[5]) / static_cast<float>(header[6]));
     int dirs = wind->dir_cnt;
     for (int pass = 0; ok && pass < 2 * dirs + 1; pass++)
       for (int lati = 0; ok && lati < header[1]; lati++)
         for (int loni = 0; ok && loni < header[2]; loni++) {
           WindData::WindPolar& wp = wind->data[lati * wind->longitudes + loni];
-          wxUint8 value;
+          wxUint8 value = 0;
           if (pass == 0) {
             if (!f.Read(&value, 1)) {
               ok = false;
@@ -463,7 +471,7 @@ bool ReadWindData(const wxString& dir, int month, wxString& error) {
             if (value > 200)
               wp.gale = 255;
             else if (value >= 100) {
-              wp.gale = value - 100;
+              wp.gale = static_cast<wxUint8>(value - 100);
               wp.calm = 0;
             } else {
               wp.gale = 0;
@@ -501,11 +509,11 @@ void ReadWindExtras(const wxString& dir, int month) {
   if (!wind || !f.Open(dir, wxString::Format("wind-extras%02d", month + 1)))
     return;
   unsigned char magic[4];
-  wxUint16 latitudes, longitudes;
+  wxUint16 latitudes = 0, longitudes = 0;
   bool ok = f.Read(magic, sizeof magic) &&
-            memcmp(magic, "WEX1", sizeof magic) == 0 &&
-            f.ReadLE16(latitudes) && f.ReadLE16(longitudes) &&
-            latitudes == wind->latitudes && longitudes == wind->longitudes;
+            memcmp(magic, "WEX1", sizeof magic) == 0 && f.ReadLE16(latitudes) &&
+            f.ReadLE16(longitudes) && latitudes == wind->latitudes &&
+            longitudes == wind->longitudes;
   const size_t cells = static_cast<size_t>(wind->latitudes) * wind->longitudes;
   std::vector<wxUint8> calm(cells), gale(cells);
   ok = ok && f.Read(&calm[0], cells) && f.Read(&gale[0], cells);
@@ -539,19 +547,21 @@ bool ReadCurrentData(const wxString& dir, int month, wxString& error) {
   ok = ok && header[0] != 0 && header[0] <= 4096 && header[1] != 0 &&
        header[1] <= 8192 && header[2] != 0;
   if (ok) {
-    std::unique_ptr<CurrentData> current(
-        new CurrentData(header[0], header[1], header[2]));
+    auto current =
+        std::make_unique<CurrentData>(header[0], header[1], header[2]);
     for (int dim = 0; ok && dim < 2; dim++)
       for (int lati = 0; ok && lati < current->latitudes; lati++)
         for (int loni = 0; loni < current->longitudes; loni++) {
           int ind = current->longitudes * lati + loni;
-          signed char v;
+          signed char v = 0;
           if (!f.Read(&v, 1)) {
             ok = false;
             break;
           }
           current->data[dim][ind] =
-              v == -128 ? NAN : (float)v / current->multiplier;
+              v == -128 ? NAN
+                        : static_cast<float>(v) /
+                              static_cast<float>(current->multiplier);
         }
     if (ok) g_current[month] = std::move(current);
   }

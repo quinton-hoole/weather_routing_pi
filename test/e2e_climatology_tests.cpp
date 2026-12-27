@@ -2,10 +2,10 @@
 // on small synthetic data files with known contents.
 
 #include <cmath>
-#include <cstdio>
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <wx/ffile.h>
 #include <wx/filename.h>
 #include <wx/wx.h>
 
@@ -23,10 +23,9 @@ void Put16(std::vector<unsigned char>& b, int v) {
 }
 
 void WriteFile(const wxString& path, const std::vector<unsigned char>& b) {
-  FILE* f = fopen(path.mb_str(), "wb");
-  ASSERT_NE(f, nullptr);
-  fwrite(b.data(), 1, b.size(), f);
-  fclose(f);
+  wxFFile f(path, "wb");
+  ASSERT_TRUE(f.IsOpened());
+  ASSERT_EQ(f.Write(b.data(), b.size()), b.size());
 }
 
 // Every cell: calm `calm`%, no gales, wind always from sector `sector`
@@ -79,12 +78,15 @@ protected:
       WriteFile(Path("current", m), CurrentFile(0.5, 0));
     }
   }
+  const wxString& Dir() const { return dir_; }
+
+private:
   wxString dir_;
 };
 
 TEST_F(E2EClimatologyTest, MissingDataIsReported) {
   wxString error;
-  EXPECT_FALSE(e2e_climatology::Load(dir_, error));
+  EXPECT_FALSE(e2e_climatology::Load(Dir(), error));
   EXPECT_EQ(error, "missing wind01");
 }
 
@@ -94,14 +96,14 @@ TEST_F(E2EClimatologyTest, CorruptDataIsReported) {
   truncated.resize(truncated.size() / 2);
   WriteFile(Path("wind", 3), truncated);
   wxString error;
-  EXPECT_FALSE(e2e_climatology::Load(dir_, error));
+  EXPECT_FALSE(e2e_climatology::Load(Dir(), error));
   EXPECT_EQ(error, "corrupt wind04");
 }
 
 TEST_F(E2EClimatologyTest, AnswersRouteMapQueries) {
   WriteAll();
   wxString error;
-  ASSERT_TRUE(e2e_climatology::Load(dir_, error)) << error;
+  ASSERT_TRUE(e2e_climatology::Load(Dir(), error)) << error;
   e2e_climatology::Install();
   ASSERT_NE(RouteMap::ClimatologyWindAtlasData, nullptr);
   ASSERT_NE(RouteMap::ClimatologyData, nullptr);
@@ -109,7 +111,7 @@ TEST_F(E2EClimatologyTest, AnswersRouteMapQueries) {
   // Mid-September: the September data alone.
   wxDateTime mid_sep(15, wxDateTime::Sep, 2026, 12);
   int count = 8;
-  double directions[8], speeds[8], storm, calm;
+  double directions[8] = {}, speeds[8] = {}, storm = 0, calm = 0;
   ASSERT_TRUE(RouteMap::ClimatologyWindAtlasData(
       mid_sep, 21.3, -157.8, count, directions, speeds, storm, calm));
   for (int i = 0; i < 8; i++) {
@@ -121,14 +123,14 @@ TEST_F(E2EClimatologyTest, AnswersRouteMapQueries) {
   EXPECT_NEAR(calm, 0.10, 0.005);
   EXPECT_DOUBLE_EQ(storm, 0);
 
-  double dir, speed;
+  double dir = 0, speed = 0;
   ASSERT_TRUE(RouteMap::ClimatologyData(0 /* WIND */, mid_sep, 21.3, -157.8,
                                         dir, speed));
   EXPECT_NEAR(speed, 15, 0.3);
   EXPECT_NEAR(dir, 90, 2);
 
-  ASSERT_TRUE(RouteMap::ClimatologyData(1 /* CURRENT */, mid_sep, 21.3,
-                                        -157.8, dir, speed));
+  ASSERT_TRUE(RouteMap::ClimatologyData(1 /* CURRENT */, mid_sep, 21.3, -157.8,
+                                        dir, speed));
   EXPECT_NEAR(speed, 0.5, 1e-6);
   EXPECT_NEAR(dir, 90, 1e-6);
 
@@ -152,11 +154,11 @@ TEST_F(E2EClimatologyTest, WindExtrasReplaceCalmAndGale) {
   extras.insert(extras.end(), kLats * kLons, 7);  // gale %
   WriteFile(Path("wind-extras", 8), extras);
   wxString error;
-  ASSERT_TRUE(e2e_climatology::Load(dir_, error)) << error;
+  ASSERT_TRUE(e2e_climatology::Load(Dir(), error)) << error;
   e2e_climatology::Install();
 
   int count = 8;
-  double directions[8], speeds[8], storm, calm;
+  double directions[8] = {}, speeds[8] = {}, storm = 0, calm = 0;
   ASSERT_TRUE(RouteMap::ClimatologyWindAtlasData(
       wxDateTime(15, wxDateTime::Sep, 2026, 12), 0, 0, count, directions,
       speeds, storm, calm));
