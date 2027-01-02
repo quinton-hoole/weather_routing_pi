@@ -1357,6 +1357,31 @@ ConfigurationDialogBase::ConfigurationDialogBase(wxWindow* parent,
   m_staticText129->Wrap(-1);
   fgSizer110->Add(m_staticText129, 0, wxALIGN_CENTER_VERTICAL | wxALL, 5);
 
+  m_staticTextMaxCAPE = new wxStaticText(sbConstraints->GetStaticBox(),
+                                         wxID_ANY, _("Max CAPE") /* MaxCAPE */,
+                                         wxDefaultPosition, wxDefaultSize, 0);
+  m_staticTextMaxCAPE->Wrap(-1);
+  fgSizer110->Add(m_staticTextMaxCAPE, 0, wxALIGN_CENTER_VERTICAL | wxALL, 5);
+
+  m_sMaxCAPE = new wxSpinCtrl(sbConstraints->GetStaticBox(), wxID_ANY,
+                              wxEmptyString, wxDefaultPosition, wxSize(-1, -1),
+                              wxSP_ARROW_KEYS, 0, 10000, 0);
+  m_sMaxCAPE->SetToolTip(
+      _("Maximum CAPE (Convective Available Potential Energy) to allow during "
+        "routing, an indicator of thunderstorm and squall risk.\nRoutes "
+        "through areas with CAPE above this value will be avoided.\n0 means "
+        "no limit. Ignored if the GRIB data has no CAPE."));
+  m_sMaxCAPE->SetMaxSize(wxSize(140, -1));
+
+  fgSizer110->Add(m_sMaxCAPE, 1, wxALL | wxEXPAND | wxALIGN_CENTER_VERTICAL, 3);
+
+  m_staticTextMaxCAPEUnit =
+      new wxStaticText(sbConstraints->GetStaticBox(), wxID_ANY, _("J/kg"),
+                       wxDefaultPosition, wxDefaultSize, 0);
+  m_staticTextMaxCAPEUnit->Wrap(-1);
+  fgSizer110->Add(m_staticTextMaxCAPEUnit, 0, wxALIGN_CENTER_VERTICAL | wxALL,
+                  5);
+
   sbConstraints->Add(fgSizer110, 1, wxEXPAND, 5);
 
   fgSizer83->Add(sbConstraints, 1, wxEXPAND | wxALL, 5);
@@ -2284,6 +2309,12 @@ ConfigurationDialogBase::ConfigurationDialogBase(wxWindow* parent,
   m_sMaxApparentWindKnots->Connect(
       wxEVT_COMMAND_SPINCTRL_UPDATED,
       wxSpinEventHandler(ConfigurationDialogBase::OnUpdateSpin), NULL, this);
+  m_sMaxCAPE->Connect(wxEVT_MOTION,
+                      wxMouseEventHandler(ConfigurationDialogBase::EnableSpin),
+                      NULL, this);
+  m_sMaxCAPE->Connect(wxEVT_COMMAND_SPINCTRL_UPDATED,
+                      wxSpinEventHandler(ConfigurationDialogBase::OnUpdateSpin),
+                      NULL, this);
   m_sMaxSwellMeters->Connect(
       wxEVT_LEFT_DOWN,
       wxMouseEventHandler(ConfigurationDialogBase::EnableSpinDouble), NULL,
@@ -2896,6 +2927,12 @@ ConfigurationDialogBase::~ConfigurationDialogBase() {
       wxEVT_MOTION, wxMouseEventHandler(ConfigurationDialogBase::EnableSpin),
       NULL, this);
   m_sMaxApparentWindKnots->Disconnect(
+      wxEVT_COMMAND_SPINCTRL_UPDATED,
+      wxSpinEventHandler(ConfigurationDialogBase::OnUpdateSpin), NULL, this);
+  m_sMaxCAPE->Disconnect(
+      wxEVT_MOTION, wxMouseEventHandler(ConfigurationDialogBase::EnableSpin),
+      NULL, this);
+  m_sMaxCAPE->Disconnect(
       wxEVT_COMMAND_SPINCTRL_UPDATED,
       wxSpinEventHandler(ConfigurationDialogBase::OnUpdateSpin), NULL, this);
   m_sMaxSwellMeters->Disconnect(

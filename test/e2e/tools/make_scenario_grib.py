@@ -2,9 +2,10 @@
 """Make a small GRIB file for an e2e scenario from a full forecast file.
 
 Crops every message to a lat/lon box, keeps only the fields weather routing
-uses, keeps only forecast times in a window, and repacks the data with simple
-packing, so the file is small enough to commit and can be read by the e2e
-runner's grib_pi reader without JPEG2000 or CCSDS decoders.
+uses (including CAPE, for the Max CAPE constraint), keeps only forecast times
+in a window, and repacks the data with simple packing, so the file is small
+enough to commit and can be read by the e2e runner's grib_pi reader without
+JPEG2000 or CCSDS decoders.
 
   make_scenario_grib.py IN.grb2 OUT.grb2 --lat S N --lon W E
                         [--from 'YYYY-MM-DD HH:MM'] [--hours H]
@@ -25,7 +26,19 @@ import sys
 import eccodes
 import numpy as np
 
-DEFAULT_FIELDS = "10u,10v,10fg,i10fg,swh,mwd,mwp,msl"
+DEFAULT_FIELDS = "10u,10v,10fg,i10fg,swh,mwd,mwp,msl,cape"
+
+
+def field_name(h):
+    """The message's shortName, or "cape" for CAPE (GRIB2 0/7/6), which some
+    eccodes versions call "unknown" in ECMWF open data files."""
+    name = eccodes.codes_get(h, "shortName")
+    if (name == "unknown" and eccodes.codes_get(h, "editionNumber") == 2
+            and (eccodes.codes_get(h, "discipline"),
+                 eccodes.codes_get(h, "parameterCategory"),
+                 eccodes.codes_get(h, "parameterNumber")) == (0, 7, 6)):
+        return "cape"
+    return name
 
 
 def valid_time(h):
@@ -70,7 +83,7 @@ def main():
             if h is None:
                 break
             try:
-                if eccodes.codes_get(h, "shortName") not in fields:
+                if field_name(h) not in fields:
                     continue
                 if eccodes.codes_get(h, "gridType") != "regular_ll":
                     sys.exit("only regular lat/lon grids are supported")

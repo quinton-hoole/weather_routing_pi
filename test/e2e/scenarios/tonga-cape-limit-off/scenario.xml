@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<OpenCPNWeatherRoutingConfiguration version="1.15" creator="weather_routing_e2e">
+    <Scenario Name="tonga-cape-limit-off"
+              Description="Tongatapu to Vava'u (Tonga), about 140 nm, on the ECMWF 0.25 deg forecast of 2026-10-05 12Z (72 h, cropped, with CAPE up to about 390 J/kg). No CAPE limit, so the route should be found. Published 54 ft catamaran polar. GRIB only, no land detection."
+              Grib="forecast.grb2" />
+    <Position Name="Nukualofa offshore" Latitude="-20.95" Longitude="-175.20" />
+    <Position Name="Vavau offshore" Latitude="-18.85" Longitude="-174.00" />
+    <Configuration StartType="0" Start="Nukualofa offshore" UseCurrentTime="0" StartDate="2026-10-05" StartTime="15:00:00" End="Vavau offshore" dt="3600" Boat="boat.xml" Integrator="0" MaxDivertedCourse="90" MaxCourseAngle="180" MaxSearchAngle="120" MaxTrueWindKnots="50" MaxApparentWindKnots="50" MaxSwellMeters="20" MaxCAPE="0" MaxLatitude="90" MaxNoProgressHours="48" TackingTime="0" JibingTime="0" SailPlanChangeTime="0" WindVSCurrent="0" AvoidCycloneTracks="0" CycloneMonths="1" CycloneDays="0" UseGrib="1" ClimatologyType="0" AllowDataDeficient="0" WindStrength="1" UpwindEfficiency="1" DownwindEfficiency="1" NightCumulativeEfficiency="1" DetectLand="0" SafetyMarginLand="0" DetectBoundary="0" Currents="0" OptimizeTacking="0" InvertedRegions="0" Anchoring="0" FromDegree="0" ToDegree="180" ByDegrees="5" UseMotor="0" MotorSpeedThreshold="2" MotorSpeed="5" />
+</OpenCPNWeatherRoutingConfiguration>

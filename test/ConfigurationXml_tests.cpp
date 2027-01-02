@@ -51,6 +51,7 @@ TEST(ConfigurationXmlTest, MissingAttributesGetPluginDefaults) {
   EXPECT_EQ(c.MaxTrueWindKnots, 50);
   EXPECT_EQ(c.MaxApparentWindKnots, 50);
   EXPECT_EQ(c.MaxSwellMeters, 20);
+  EXPECT_EQ(c.MaxCAPE, 0);  // No CAPE limit in older configurations.
   EXPECT_EQ(c.MaxLatitude, 90);
   EXPECT_EQ(c.MaxNoProgressHours, 48);
   EXPECT_TRUE(c.UseGrib);
@@ -75,6 +76,7 @@ TEST(ConfigurationXmlTest, WriteThenReadRoundTrips) {
   in.MaxTrueWindKnots = 35;
   in.MaxApparentWindKnots = 30;
   in.MaxSwellMeters = 4.5;
+  in.MaxCAPE = 1500;
   in.MaxLatitude = 60;
   in.MaxNoProgressHours = 24;
   in.TackingTime = 10;
@@ -107,6 +109,7 @@ TEST(ConfigurationXmlTest, WriteThenReadRoundTrips) {
   EXPECT_EQ(out.MaxTrueWindKnots, in.MaxTrueWindKnots);
   EXPECT_EQ(out.MaxApparentWindKnots, in.MaxApparentWindKnots);
   EXPECT_EQ(out.MaxSwellMeters, in.MaxSwellMeters);
+  EXPECT_EQ(out.MaxCAPE, in.MaxCAPE);
   EXPECT_EQ(out.MaxLatitude, in.MaxLatitude);
   EXPECT_EQ(out.MaxNoProgressHours, in.MaxNoProgressHours);
   EXPECT_EQ(out.TackingTime, in.TackingTime);
@@ -151,7 +154,8 @@ TEST(ConfigurationXmlTest, MissingBoatFileGivesEmptyName) {
 }
 
 // The settings the configuration dialog enters with integer spin controls
-// (angles, latitude, wind limits, times in seconds) are saved as integers;
+// (angles, latitude, wind and CAPE limits, times in seconds) are saved as
+// integers;
 // those it enters with fractional ones (swell, motor speeds, safety margin
 // from land) keep their fractions.
 TEST(ConfigurationXmlTest, IntegerSettingsAreSavedAsIntegers) {
@@ -163,6 +167,7 @@ TEST(ConfigurationXmlTest, IntegerSettingsAreSavedAsIntegers) {
   in.MaxSearchAngle = 120.25;
   in.MaxTrueWindKnots = 35.25;
   in.MaxApparentWindKnots = 25.25;
+  in.MaxCAPE = 1200.25;
   in.MaxLatitude = 55.25;
   in.MaxNoProgressHours = 36.25;
   in.TackingTime = 20.25;
@@ -177,6 +182,7 @@ TEST(ConfigurationXmlTest, IntegerSettingsAreSavedAsIntegers) {
   EXPECT_STREQ(e->Attribute("MaxSearchAngle"), "120");
   EXPECT_STREQ(e->Attribute("MaxTrueWindKnots"), "35");
   EXPECT_STREQ(e->Attribute("MaxApparentWindKnots"), "25");
+  EXPECT_STREQ(e->Attribute("MaxCAPE"), "1200");
   EXPECT_STREQ(e->Attribute("MaxLatitude"), "55");
   EXPECT_STREQ(e->Attribute("MaxNoProgressHours"), "36");
   EXPECT_STREQ(e->Attribute("TackingTime"), "20");
@@ -220,6 +226,7 @@ TEST(ConfigurationXmlTest, DefaultConstructedMatchesXmlDefaults) {
   EXPECT_EQ(def.MaxTrueWindKnots, xml.MaxTrueWindKnots);
   EXPECT_EQ(def.MaxApparentWindKnots, xml.MaxApparentWindKnots);
   EXPECT_EQ(def.MaxSwellMeters, xml.MaxSwellMeters);
+  EXPECT_EQ(def.MaxCAPE, xml.MaxCAPE);
   EXPECT_EQ(def.MaxLatitude, xml.MaxLatitude);
   EXPECT_EQ(def.MaxNoProgressHours, xml.MaxNoProgressHours);
   EXPECT_EQ(def.TackingTime, xml.TackingTime);

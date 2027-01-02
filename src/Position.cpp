@@ -449,7 +449,8 @@ wxString Position::GetErrorText(PropagationError error) {
                                    _("Cyclone track crossing detected"),
                                    _("No valid angles found"),
                                    _("Exceeded maximum course angle"),
-                                   _("Exceeded maximum diverted course")};
+                                   _("Exceeded maximum diverted course"),
+                                   _("Exceeded maximum CAPE")};
   // One text per PropagationError value, in enum order.
   static_assert(sizeof(error_texts) / sizeof(error_texts[0]) ==
                     PROPAGATION_ERROR_COUNT,

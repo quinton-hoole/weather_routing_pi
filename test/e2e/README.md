@@ -105,8 +105,8 @@ build/test/weather_routing_e2e --gshhs build/e2e-gshhs/poly-h-1.dat \
 
 Full forecast files are too large to commit. `tools/make_scenario_grib.py`
 crops one to the route's area and time window, keeps only the fields routing
-uses (wind, gusts, waves, pressure) and repacks it with simple packing, which
-the runner can read without JPEG2000/CCSDS decoders:
+uses (wind, gusts, waves, pressure, CAPE) and repacks it with simple packing,
+which the runner can read without JPEG2000/CCSDS decoders:
 
 ```sh
 python3 -m venv /tmp/gribenv && /tmp/gribenv/bin/pip install eccodes numpy

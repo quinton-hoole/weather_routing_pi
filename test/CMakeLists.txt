@@ -309,3 +309,6 @@ add_e2e_scenario(niue-vavau-grib-then-climatology "\"reached\": true"
     CLIMATOLOGY)
 add_e2e_scenario(santa-cruz-kaneohe-2026-09-23 "\"reached\": true"
     CLIMATOLOGY)
+add_e2e_scenario(tonga-cape-limit-off "\"reached\": true")
+add_e2e_scenario(tonga-cape-limit-exceeded
+    "Most common reasons: Exceeded maximum CAPE")
