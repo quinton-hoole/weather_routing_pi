@@ -182,4 +182,11 @@ macro(add_plugin_libraries)
   add_subdirectory(opencpn-libs/zlib)
   target_link_libraries(${PACKAGE_NAME} ocpn::zlib)
 
+  # The OpenGL drawing code (wind barbs, currents) is compiled only when
+  # ocpnUSE_GL is defined. The old cmake/PluginConfigure.cmake defined it;
+  # the shipdriver templates only do so for Android (AndroidLibs.cmake).
+  if (TARGET OpenGL::GL)
+    target_compile_definitions(${PACKAGE_NAME} PRIVATE ocpnUSE_GL)
+  endif ()
+
 endmacro ()
