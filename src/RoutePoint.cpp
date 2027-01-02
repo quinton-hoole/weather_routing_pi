@@ -266,6 +266,11 @@ bool WeatherData::ReadWeatherDataAndCheckConstraints(
                                                      error_code)) {
     return false;
   }
+  double cape;
+  if (!ConstraintChecker::CheckMaxCAPEConstraint(configuration, lat, lon, cape,
+                                                 error_code)) {
+    return false;
+  }
 
   // Read wind and current data
   if (!WeatherDataProvider::ReadWindAndCurrents(

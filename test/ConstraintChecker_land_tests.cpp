@@ -253,6 +253,39 @@ TEST(ConstraintCheckerSwellTest, NoGribDataPasses) {
   EXPECT_EQ(error_code, PROPAGATION_NO_ERROR);
 }
 
+// ---------------------------------------------------------------------------
+// CheckMaxCAPEConstraint
+// ---------------------------------------------------------------------------
+
+TEST(ConstraintCheckerCAPETest, NoLimitSkipsTheLookup) {
+  RouteMapConfiguration config;
+  config.MaxCAPE = 0;  // No limit.
+
+  double cape = 123.0;
+  PropagationError error_code = PROPAGATION_NO_ERROR;
+  EXPECT_TRUE(ConstraintChecker::CheckMaxCAPEConstraint(config, 10, 20, cape,
+                                                        error_code));
+  EXPECT_TRUE(std::isnan(cape));
+  EXPECT_EQ(error_code, PROPAGATION_NO_ERROR);
+}
+
+TEST(ConstraintCheckerCAPETest, NoGribDataPasses) {
+  RouteMapConfiguration config;
+  config.grib = nullptr;
+  config.RouteGUID = wxEmptyString;
+  config.MaxCAPE = 1;  // Any real CAPE value above 1 J/kg would exceed this.
+
+  double cape = 123.0;
+  PropagationError error_code = PROPAGATION_NO_ERROR;
+  EXPECT_TRUE(ConstraintChecker::CheckMaxCAPEConstraint(config, 10, 20, cape,
+                                                        error_code));
+  EXPECT_TRUE(std::isnan(cape));
+  EXPECT_EQ(error_code, PROPAGATION_NO_ERROR);
+}
+
+// The exceeded-CAPE path is covered end to end by the e2e.cape-limit-exceeded
+// scenario, which routes on a real ECMWF GRIB containing CAPE.
+
 // The exceeded-swell path is not tested here: GetSwell() only returns a real
 // value from a WR_GribRecordSet holding an Idx_HTSIGW GribRecord (or from a
 // GRIB request over the plugin messaging API when RouteGUID is set), and

@@ -58,6 +58,8 @@ enum PropagationError {
   PROPAGATION_EXCEEDED_MAX_COURSE_ANGLE = 16,
   /** Course diverts too far from the bearing to the destination. */
   PROPAGATION_EXCEEDED_MAX_DIVERTED_COURSE = 17,
+  /** CAPE exceeds the maximum value at position. */
+  PROPAGATION_EXCEEDED_MAX_CAPE = 18,
   /** Number of values above; not an error. Keep last. */
   PROPAGATION_ERROR_COUNT
 };
@@ -89,6 +91,28 @@ public:
   static bool CheckSwellConstraint(RouteMapConfiguration& configuration,
                                    double lat, double lon, double& swell,
                                    PropagationError& error_code);
+
+  /**
+   * Check if the CAPE constraint is met at the given position.
+   *
+   * CAPE (Convective Available Potential Energy, J/kg) indicates the risk of
+   * thunderstorms and squalls. The check is disabled when
+   * configuration.MaxCAPE is 0 or less, and passes when the GRIB data has no
+   * CAPE at the position.
+   *
+   * @param configuration The route map configuration containing constraint
+   * parameters
+   * @param lat Latitude of the position to check
+   * @param lon Longitude of the position to check
+   * @param cape [out] The CAPE at the position, or NaN if not looked up or
+   * not available
+   * @param error_code [out] Error code set to PROPAGATION_EXCEEDED_MAX_CAPE on
+   * failure
+   * @return true if constraint is met, false otherwise
+   */
+  static bool CheckMaxCAPEConstraint(RouteMapConfiguration& configuration,
+                                     double lat, double lon, double& cape,
+                                     PropagationError& error_code);
 
   /**
    * Check if the position is within the maximum latitude constraint.

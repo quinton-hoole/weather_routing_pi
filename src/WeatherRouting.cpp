@@ -3424,6 +3424,7 @@ RouteMapConfiguration WeatherRouting::DefaultConfiguration() {
   configuration.MaxApparentWindKnots = 50;  // Safety margin for wind speed
 
   configuration.MaxSwellMeters = 20.;
+  configuration.MaxCAPE = 0;  // No limit.
   configuration.MaxLatitude = 90;
   configuration.MaxNoProgressHours = 48;
   configuration.TackingTime = 0;

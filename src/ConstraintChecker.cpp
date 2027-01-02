@@ -245,6 +245,24 @@ bool ConstraintChecker::CheckSwellConstraint(
   return true;
 }
 
+bool ConstraintChecker::CheckMaxCAPEConstraint(
+    RouteMapConfiguration& configuration, double lat, double lon, double& cape,
+    PropagationError& error_code) {
+  cape = NAN;
+  if (configuration.MaxCAPE <= 0) return true;  // No limit set.
+
+  cape = WeatherDataProvider::GetCAPE(configuration, lat, lon);
+  if (cape > configuration.MaxCAPE) {  // False when there is no CAPE data.
+    wxLogGeneric(wxLOG_Debug,
+                 "WeatherRouting: CAPE constraint exceeded at lat=%.6f "
+                 "lon=%.6f: %.0f J/kg > %.0f J/kg max",
+                 lat, lon, cape, configuration.MaxCAPE);
+    error_code = PROPAGATION_EXCEEDED_MAX_CAPE;
+    return false;
+  }
+  return true;
+}
+
 bool ConstraintChecker::CheckMaxLatitudeConstraint(
     RouteMapConfiguration& configuration, double lat,
     PropagationError& error_code) {

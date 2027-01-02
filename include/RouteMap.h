@@ -317,6 +317,16 @@ struct RouteMapConfiguration {
   double MaxSwellMeters = 20;
 
   /**
+   * The calculated route will avoid areas where the CAPE (Convective Available
+   * Potential Energy, an indicator of thunderstorm and squall risk) is above
+   * this value in J/kg.
+   *
+   * 0 means no limit. If the grib data does not contain CAPE information, the
+   * limit is ignored.
+   */
+  double MaxCAPE = 0;
+
+  /**
    * The calculated route will not go beyond this latitude, as an absolute
    * value.
    *

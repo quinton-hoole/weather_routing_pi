@@ -60,6 +60,8 @@ TEST(PositionErrorTextTest, EachErrorHasItsOwnText) {
               "Exceeded maximum course angle");
     EXPECT_EQ(Position::GetErrorText(PROPAGATION_EXCEEDED_MAX_DIVERTED_COURSE),
               "Exceeded maximum diverted course");
+    EXPECT_EQ(Position::GetErrorText(PROPAGATION_EXCEEDED_MAX_CAPE),
+              "Exceeded maximum CAPE");
     EXPECT_EQ(Position::GetErrorText(PROPAGATION_ERROR_COUNT), "Unknown error");
     EXPECT_EQ(Position::GetErrorText(static_cast<PropagationError>(99)),
               "Unknown error");

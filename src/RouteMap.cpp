@@ -712,6 +712,7 @@ void RouteMap::SetNewGrib(WR_GribRecordSet* grib) {
       case Idx_WIND_VY:
       case Idx_SEACURRENT_VX:
       case Idx_SEACURRENT_VY:
+      case Idx_CAPE:  // for the Max CAPE constraint
         if (grib->m_GribRecordPtrArray[i]) {
           m_NewGrib->SetUnRefGribRecord(
               i, new GribRecord(*grib->m_GribRecordPtrArray[i]));
@@ -897,6 +898,11 @@ wxString RouteMap::GetRoutingErrorInfo() {
       info +=
           wxString::Format(_("\nWind exceeds limits. Increase '%s' if safe."),
                            _("Max True Wind"));
+    }
+
+    if (error_counts[PROPAGATION_EXCEEDED_MAX_CAPE] > 0) {
+      info += wxString::Format(
+          _("\nCAPE exceeds limits. Increase '%s' if safe."), _("Max CAPE"));
     }
 
     if (error_counts[PROPAGATION_BOAT_SPEED_COMPUTATION_FAILED] > 0) {

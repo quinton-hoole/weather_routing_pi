@@ -80,6 +80,7 @@ void ReadRouteMapConfiguration(TiXmlElement* e,
 
   configuration.MaxSwellMeters =
       AttributeDouble(e, "MaxSwellMeters", 20.);
+  configuration.MaxCAPE = AttributeDouble(e, "MaxCAPE", 0);
   configuration.MaxLatitude = AttributeDouble(e, "MaxLatitude", 90);
   configuration.MaxNoProgressHours =
       AttributeDouble(e, "MaxNoProgressHours", 48);
@@ -163,6 +164,7 @@ TiXmlElement* WriteRouteMapConfiguration(
   c->SetAttribute("MaxApparentWindKnots", configuration.MaxApparentWindKnots);
 
   c->SetDoubleAttribute("MaxSwellMeters", configuration.MaxSwellMeters);
+  c->SetAttribute("MaxCAPE", configuration.MaxCAPE);
   c->SetAttribute("MaxLatitude", configuration.MaxLatitude);
   c->SetAttribute("MaxNoProgressHours", configuration.MaxNoProgressHours);
   c->SetAttribute("TackingTime", configuration.TackingTime);
