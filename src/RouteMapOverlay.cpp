@@ -603,9 +603,11 @@ void RouteMapOverlay::Render(wxDateTime time, SettingsDialog& settingsdialog,
     RenderBoatOnCourse(false, time, dc, vp);
 
     // Start WindBarbsOnRoute customization
+    // "Display Wind Barbs" turns all wind barbs on or off, including these.
     int lineWidth = settingsdialog.m_sWindBarbsOnRouteThickness->GetValue();
     bool apparent = settingsdialog.m_cbDisplayApparentWindBarbs->GetValue();
-    if (lineWidth > 0) RenderWindBarbsOnRoute(dc, vp, lineWidth, apparent);
+    if (lineWidth > 0 && settingsdialog.m_cbDisplayWindBarbs->GetValue())
+      RenderWindBarbsOnRoute(dc, vp, lineWidth, apparent);
 
     // CUSTOMIZATION
     // Display the position of the cursor on route
